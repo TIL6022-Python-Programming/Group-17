@@ -1,7 +1,7 @@
 # Rules during coding
 
 ## General coding rules
-- Work in your own branch 
+- Work in your own branch and make commits OFTEN
 - Make functions in `utils.py` in your own function - these will be combined in one ipynb later
 - Follow PEP8 for variable naming
 - Test your code before merging to main 
