@@ -53,7 +53,7 @@ def create_timeline(day_start:float, day_end:float, hour_intervals:int) -> np.nd
 
     assert day_start < day_end, "day_start must be smaller than day_end"
     assert type(hour_intervals) == int, "hour_intervals must be type int"
-    assert 60 % hour_intervals == 0, ("hour_intervals must split the hour in integer parts as appointments "
+    assert 60 % hour_intervals == 0, ("hour_intervals must split the hour in integer parts as events "
                                      "only start on whole minutes")
     
     dt = 1 / hour_intervals
@@ -66,8 +66,7 @@ def create_timeline(day_start:float, day_end:float, hour_intervals:int) -> np.nd
         mins = round((t - hrs) * 60)    # remainder x 60 for minutes, round gives better vals than int 
         mins %= 60                      # avoid odd cases of rounding and mins becoming 60 (set to 0)
         time_string = "%d:%02d" % (hrs, mins)
-        #str(hrs) + ':' + str(mins%60) # % to avoid cases where mins=60
-        print(t, time_string)
+
         times_hhmm[i] = datetime.strptime(time_string, "%H:%M")
 
     return times_hhmm
