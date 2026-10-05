@@ -23,6 +23,7 @@ def function_name_simonas():
 #Doel: Vanuit mijn input (3D-dataframe) een output (Tabel) genereren.
 #Gegevens output: Origin, destination, Departure_time (from_home t=0), Arrival_time, student_group
 #Gegevens input: time_slot(per_15min), student_group, building_number
+#zie foto: lees af wanneer welke tijdsloten in gebouw x zijn. Bij verplaatsing, neem departure_time de eerste NAN na een nummer. Neem arrival time als eerste nummer na een NAN. 
 
 
 def function_name_twan():
