@@ -86,11 +86,5 @@ if __name__ == "__main__":
     ## Test the code here! but remove afterwards
     debug = True
 
-    print(create_timeline(1,4,2))
-    print(create_timeline(1,4,3))
-    print(create_timeline(1,4,4))
-    print(create_timeline(1,4,5))
-    print(create_timeline(1,4,6))
-    print(create_timeline(1,4,7))
-    print(create_timeline(1,4,8))
+    
     #df_test = function_name_simonas()
