@@ -16,27 +16,59 @@ from datetime import datetime
 def downloader():
     return 
 
-def function_name_simonas() -> pd.DataFrame:
+def function_name_simonas(df:pd.DataFrame) -> pd.DataFrame:
+    """_summary_
+
+    Args:
+        df (pd.DataFrame): 2D data structure of all events across all modelling dates and student groups
+
+    Returns:
+        pd.DataFrame: Nested data structure where first layer is accessed by datetime as df[datetime, "schedule"]. 
+        This layer is 2D, arranged with columns of time-intervals and rows of student groups. Cells are filled 
+        with building number, or NaN if no events exists in the given (student group, time) combination
+    """
+
     # make structure of times, spaced at 15 minute intervals 8-22
     # TODO: change to take min and max from starting and ending values from Frank
     day_start = 8.5     # in hours, as decimal number
     day_end = 21.5      # in hours, as decimal number
     hour_intervals = 4.  # how many times to split the hour (4 -> 15min intervals)
 
+    # TODO: should this be inside the dates loop so that the actual date can be attached to the datetimes?
     times_hhmm = create_timeline(day_start, day_end, hour_intervals)
 
     # PER DATE
-    # make empty df with only the column headers
-    # loop through each student group
-    # loop through times within which they are somewhere and add building number to df
-    timeline_df = pd.DataFrame(columns=times_hhmm)
-
-
-
+    # make empty df with timeline as column headers and student groups as row headers
+    # loop through subset of events that is happening on DATE
+    # add to df the building number in row=studentgroup and columns that are <> start and end time of event
     
-    # TODO: lectures end at '45, but actually at '30
-    # output: 2D df, student group as rows, time as columns. Building number or NaN
-    return 
+    df_dates = df["Start date"].unique()                # TODO: update colname
+    schedule_df = pd.DataFrame(index=df_dates, columns=["schedule"], dtype=object)
+
+    for d in df_dates:
+        df_studentgroups = df["Student Groups"].unique()# TODO: update colname
+        df_dayfiltered = df.query("Start date = @d")    # Get subset happening on day d
+
+        # Initialise DataFrame stucture for day d
+        timeline_df = pd.DataFrame(index=df_studentgroups, columns=times_hhmm)
+
+        # Go through each event in calendar on that day
+        for event in df_dayfiltered:
+            student_groups = event["Student Groups"]    # Can be multiple groups # TODO: update colname
+            # Find which intervals of the timeline the event covers
+            # Since times_hhmm are used as the *starting* times of each interval, we use >= and <
+            time_interval = times_hhmm >= event["Starting Time"] and times_hhmm < event["Ending Time"] # TODO: update colname
+            # TODO (above): time or datetime
+            # TODO (above): last 15 minutes should not be incl if it is a lecture
+    
+            # Save building number in appropriate (student group, time) location in df
+            timeline_df.loc[student_groups, time_interval] = event["Building"]
+            # Cells which are not filled, are NaN by default
+
+        # Save to master DataFrame
+        schedule_df.at[d, "schedule"] = timeline_df
+
+    return schedule_df
 
 def create_timeline(day_start:float, day_end:float, hour_intervals:int) -> np.ndarray:
     """Create a np.ndarray consisting of the starting times of evenly spaced time intervals, starting at
@@ -85,5 +117,15 @@ if __name__ == "__main__":
     ## Test the code here! but remove afterwards
     debug = True
 
-    
+    a = ["a", "b", "c"]
+    dftest = pd.DataFrame(index=a)
+    dftest["sub_df"] = None     # Initialise an empty column
+    print(dftest)
+
+    dfinsert = pd.DataFrame({"number": [9, 4], "sqrt": [3, 2]})
+    print(dfinsert)
+
+    dftest.at["a", "sub_df"] = dfinsert
+    print(dftest)
+    print(dftest.at["a", "sub_df"])
     #df_test = function_name_simonas()
