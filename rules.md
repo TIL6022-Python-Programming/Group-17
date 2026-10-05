@@ -11,3 +11,4 @@
 ## Specific coding rules
 - TU Delft buildings: denote using official building number
 - Student groups: AAyXgY, where AA is the two-letter abbreviation for the programme, X the BSc year (1, 2, 3), and Y the group number. Keep the "y" and "g".
+- Use `datetime` objects for any time-related data
