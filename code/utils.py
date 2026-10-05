@@ -20,7 +20,6 @@ def function_name_simonas():
 
 #Hierin werken! Schrijf meer functies hieronder waar nodig. Regels terug te vinden op GitHub
 #Push na een bepaalde stap, maar nog niet merge_request. 
-
 def function_name_twan():
     return
 
