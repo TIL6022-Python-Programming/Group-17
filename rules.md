@@ -2,6 +2,7 @@
 
 ## General coding rules
 - Work in your own branch and make commits OFTEN
+- Make a merge request only when your whole block from the functional flow is complete
 - Make functions in `utils.py` in your own function - these will be combined in one ipynb later
 - Follow PEP8 for variable naming
 - Test your code before merging to main 
