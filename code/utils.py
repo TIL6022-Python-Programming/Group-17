@@ -64,7 +64,8 @@ def function_name_simonas(df:pd.DataFrame, time_exceptions_df:pd.DataFrame) -> p
             time_end = event["Ending Time"]     # TODO: update colname
             event_type = event["Type"]          # TODO: update colname
 
-            if time_exceptions_df["type"].str.contains(event_type.lower()).any():
+            # This is applicable if any of the "type"s in time_exceptions_df are contained in the event's type 
+            if any(t in event_type for t in time_exceptions_df["type"]):
                 time_start += time_exceptions_df.loc[event_type, "delta_start"]
                 time_end += time_exceptions_df.loc[event_type, "delta_end"]
 
@@ -141,6 +142,8 @@ if __name__ == "__main__":
     print(dftest.at["a", "sub_df"])
 
     # DataFrame of how certain exceptional event types should be adapted in the timetable
+    # Will check if the event type contains these "type"s. Name does not have to match start to end, just be
+    # generalizable (like "exam" which is not a used type, but a word that appears in multiple variations)
     time_exceptions = [["exam", -15, 0],        # Students often show up early for exams, but can stay entire time
                        ["lecture", 0, -15],     # Lectures are done 15 minutes before indicated
                        ["colstructie", 0, -15]  # assumed = to lectures 
