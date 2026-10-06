@@ -11,23 +11,26 @@ Other conventions:
 # IMPORTS
 import numpy as np
 import pandas as pd
-from datetime import datetime
+from datetime import datetime, timedelta, time
 
 def downloader():
     return 
 
 def function_name_simonas(df:pd.DataFrame, time_exceptions_df:pd.DataFrame) -> pd.DataFrame:
-    """_summary_
+    """Create a nested pd.DataFrame containing the schedules of each student group per date - that is, at what 
+    building each student group has to be at a certain time. Also, exceptions regarding starting and ending time 
+    of certain event types are applied.
 
     Args:
         df (pd.DataFrame): 2D data structure of all events across all modelling dates and student groups
         time_exceptions_df (pd.DataFrame): data structure denoting which event types have an exceptional starting
-        or ending time
+        or ending time in minutes
 
     Returns:
         pd.DataFrame: Nested data structure where first layer is accessed by datetime as df[datetime, "schedule"]. 
-        This layer is 2D, arranged with columns of time-intervals and rows of student groups. Cells are filled 
-        with building number, or NaN if no events exists in the given (student group, time) combination
+        This layer is 2D, arranged with columns of time-intervals (datetime) and rows of student group names. 
+        Cells are filled with building number, or NaN if no events exists in the given (student group, time) 
+        combination
     """
 
     # make structure of times, spaced at 15 minute intervals 8-22
@@ -35,43 +38,36 @@ def function_name_simonas(df:pd.DataFrame, time_exceptions_df:pd.DataFrame) -> p
     day_start = 8.5     # in hours, as decimal number
     day_end = 21.5      # in hours, as decimal number
     hour_intervals = 4.  # how many times to split the hour (4 -> 15min intervals)
-
-    # TODO: should this be inside the dates loop so that the actual date can be attached to the datetimes?
-    times_hhmm = create_timeline(day_start, day_end, hour_intervals)
-
-    # PER DATE
-    # make empty df with timeline as column headers and student groups as row headers
-    # loop through subset of events that is happening on DATE
-    # add to df the building number in row=studentgroup and columns that are <> start and end time of event
     
-    df_dates = df["Start date"].unique()                # TODO: update colname
+    df_dates = df["Start Datetime"].dt.date.unique()                # TODO: update colname
     schedule_df = pd.DataFrame(index=df_dates, columns=["schedule"], dtype=object)
 
-    for d in df_dates:
+    for d in df_dates:  # Per unique date in the data
         df_studentgroups = df["Student Groups"].unique()# TODO: update colname
-        df_dayfiltered = df.query("Start date = @d")    # Get subset happening on day d
+        df_dayfiltered = df[(["Start Datetime"].dt.date == d)] # Get subset happening on day d
 
         # Initialise DataFrame stucture for day d
-        timeline_df = pd.DataFrame(index=df_studentgroups, columns=times_hhmm)
+        times_dt = create_timeline(day_start, day_end, hour_intervals, d)
+        timeline_df = pd.DataFrame(index=df_studentgroups, columns=times_dt)
 
-        # Go through each event in calendar on that day
+        # Go through each event in calendar on that date
         for event in df_dayfiltered:
             student_groups = event["Student Groups"]    # Can be multiple groups # TODO: update colname
 
             # Starting/ending times of events have to be adjusted depending on event type
             # (e.g. lectures end 15 minutes early, and students show up early to exams)
-            time_start = event["Starting Time"] # TODO: update colname
-            time_end = event["Ending Time"]     # TODO: update colname
+            time_start = event["Start Datetime"].dt.date # TODO: update colname
+            time_end = event["End Datetime"].dt.date     # TODO: update colname
             event_type = event["Type"]          # TODO: update colname
 
             # This is applicable if any of the "type"s in time_exceptions_df are contained in the event's type 
             if any(t in event_type for t in time_exceptions_df["type"]):
-                time_start += time_exceptions_df.loc[event_type, "delta_start"]
-                time_end += time_exceptions_df.loc[event_type, "delta_end"]
+                time_start += timedelta(minutes=time_exceptions_df.loc[event_type, "delta_start"])
+                time_end += timedelta(minutes=time_exceptions_df.loc[event_type, "delta_end"])
 
             # Find which intervals of the timeline the event covers
-            # Since times_hhmm are used as the *starting* times of each interval, we use >= and <
-            time_interval = times_hhmm >= time_start and times_hhmm < time_end # TODO: time or datetime
+            # Since times_dt are used as the *starting* times of each interval, we use >= and <
+            time_interval = times_dt >= time_start and times_dt < time_end # TODO: time or datetime
     
             # Save building number in appropriate (student group, time) location in df
             # Cells which are not filled, are NaN by default
@@ -82,7 +78,7 @@ def function_name_simonas(df:pd.DataFrame, time_exceptions_df:pd.DataFrame) -> p
 
     return schedule_df
 
-def create_timeline(day_start:float, day_end:float, hour_intervals:int) -> np.ndarray:
+def create_timeline(day_start:float, day_end:float, hour_intervals:int, day_date:datetime.date) -> np.ndarray:
     """Create a np.ndarray consisting of the starting times of evenly spaced time intervals, starting at
     day_start, ending at day_end (inclusive), and with hour_intervals in each hour.
 
@@ -90,6 +86,7 @@ def create_timeline(day_start:float, day_end:float, hour_intervals:int) -> np.nd
         day_start (float): starting time of day as hours in decimal format (e.g. 8.)
         day_end (float): ending time of day as hours in decimal format (e.g. 18.)
         hour_intervals (int): number of intervals per hour
+        day_date (datetime.date): the date (year, month, day) on which the timeline occurs
 
     Returns:
         np.ndarray: starting times of each interval as datetime objects
@@ -102,18 +99,17 @@ def create_timeline(day_start:float, day_end:float, hour_intervals:int) -> np.nd
     
     dt = 1 / hour_intervals
     times_decimal = np.arange(day_start, day_end+dt, dt)
-    times_hhmm = np.zeros(np.shape(times_decimal), dtype='datetime64[m]')
+    times_dt = np.zeros(np.shape(times_decimal), dtype='datetime64[m]')
 
     for i, t in enumerate(times_decimal):
         t = round(t, 10)                # avoid floating point error (1.9999999999999998 = 2)
         hrs = int(t)                    # truncate decimal to get whole hours
         mins = round((t - hrs) * 60)    # remainder x 60 for minutes, round gives better vals than int 
         mins %= 60                      # avoid odd cases of rounding and mins becoming 60 (set to 0)
-        time_string = "%d:%02d" % (hrs, mins)
 
-        times_hhmm[i] = datetime.strptime(time_string, "%H:%M")
+        times_dt[i] = datetime.combine(day_date, time(hrs, mins))
 
-    return times_hhmm
+    return times_dt
 
 def function_name_twan():
     return
@@ -141,7 +137,7 @@ if __name__ == "__main__":
     print(dftest)
     print(dftest.at["a", "sub_df"])
 
-    # DataFrame of how certain exceptional event types should be adapted in the timetable
+    # DataFrame of how certain exceptional event types should be adapted in the timetable (unit: minutes)
     # Will check if the event type contains these "type"s. Name does not have to match start to end, just be
     # generalizable (like "exam" which is not a used type, but a word that appears in multiple variations)
     time_exceptions = [["exam", -15, 0],        # Students often show up early for exams, but can stay entire time
@@ -157,4 +153,8 @@ if __name__ == "__main__":
     time_exceptions_df.set_index("type", inplace=True)
     print(time_exceptions_df)
 
+    # Input df alike output from Frank in order to test functionality of my block
+    input_test = [[],]
+    input_test_df = pd.DataFrame(input_test, columns=["Start Datetime", "End Datetime", 
+                                                      "Student Groups", "Type", "Building"])
     #df_test = function_name_simonas(df_Frank, time_exceptions_df)
