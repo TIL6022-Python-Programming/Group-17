@@ -142,12 +142,12 @@ if __name__ == "__main__":
     # generalizable (like "exam" which is not a used type, but a word that appears in multiple variations)
     time_exceptions = [["exam", -15, 0],        # Students often show up early for exams, but can stay entire time
                        ["lecture", 0, -15],     # Lectures are done 15 minutes before indicated
-                       ["colstructie", 0, -15]  # assumed = to lectures 
-                       ["seminar", 0, -15]      # assumed = to lectures 
-                       ["exercise class", 0, -15]  # assumed = to lectures 
-                       ["project", 0, -15]      # assumed = to lectures 
-                       ["practicum", 0, -15]    # assumed = to lectures 
-                       ["werkcollege", 0, -15]  # assumed = to lectures 
+                       ["colstructie", 0, -15], # assumed = to lectures 
+                       ["seminar", 0, -15],     # assumed = to lectures 
+                       ["exercise class", 0, -15], # assumed = to lectures 
+                       ["project", 0, -15],     # assumed = to lectures 
+                       ["practicum", 0, -15],   # assumed = to lectures 
+                       ["werkcollege", 0, -15], # assumed = to lectures 
                        ]
     time_exceptions_df = pd.DataFrame(time_exceptions, columns=["type", "delta_start", "delta_end"])
     time_exceptions_df.set_index("type", inplace=True)
@@ -159,4 +159,4 @@ if __name__ == "__main__":
                                                       "Student Groups", "Type", "Building"])
     #df_test = function_name_simonas(df_Frank, time_exceptions_df)
 
-    print(create_timeline(8., 12., 4, date(2026, 10, 6)))
+    #print(create_timeline(8., 12., 4, date(2026, 10, 6)))
