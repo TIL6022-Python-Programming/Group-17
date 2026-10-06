@@ -11,7 +11,7 @@ Other conventions:
 # IMPORTS
 import numpy as np
 import pandas as pd
-from datetime import datetime, timedelta, time
+from datetime import datetime, timedelta, time, date
 
 def downloader():
     return 
@@ -158,3 +158,5 @@ if __name__ == "__main__":
     input_test_df = pd.DataFrame(input_test, columns=["Start Datetime", "End Datetime", 
                                                       "Student Groups", "Type", "Building"])
     #df_test = function_name_simonas(df_Frank, time_exceptions_df)
+
+    print(create_timeline(8., 12., 4, date(2026, 10, 6)))
