@@ -16,11 +16,13 @@ from datetime import datetime
 def downloader():
     return 
 
-def function_name_simonas(df:pd.DataFrame) -> pd.DataFrame:
+def function_name_simonas(df:pd.DataFrame, time_exceptions_df:pd.DataFrame) -> pd.DataFrame:
     """_summary_
 
     Args:
         df (pd.DataFrame): 2D data structure of all events across all modelling dates and student groups
+        time_exceptions_df (pd.DataFrame): data structure denoting which event types have an exceptional starting
+        or ending time
 
     Returns:
         pd.DataFrame: Nested data structure where first layer is accessed by datetime as df[datetime, "schedule"]. 
@@ -55,15 +57,24 @@ def function_name_simonas(df:pd.DataFrame) -> pd.DataFrame:
         # Go through each event in calendar on that day
         for event in df_dayfiltered:
             student_groups = event["Student Groups"]    # Can be multiple groups # TODO: update colname
+
+            # Starting/ending times of events have to be adjusted depending on event type
+            # (e.g. lectures end 15 minutes early, and students show up early to exams)
+            time_start = event["Starting Time"] # TODO: update colname
+            time_end = event["Ending Time"]     # TODO: update colname
+            event_type = event["Type"]          # TODO: update colname
+
+            if time_exceptions_df["type"].str.contains(event_type.lower()).any():
+                time_start += time_exceptions_df.loc[event_type, "delta_start"]
+                time_end += time_exceptions_df.loc[event_type, "delta_end"]
+
             # Find which intervals of the timeline the event covers
             # Since times_hhmm are used as the *starting* times of each interval, we use >= and <
-            time_interval = times_hhmm >= event["Starting Time"] and times_hhmm < event["Ending Time"] # TODO: update colname
-            # TODO (above): time or datetime
-            # TODO (above): last 15 minutes should not be incl if it is a lecture
+            time_interval = times_hhmm >= time_start and times_hhmm < time_end # TODO: time or datetime
     
             # Save building number in appropriate (student group, time) location in df
-            timeline_df.loc[student_groups, time_interval] = event["Building"]
             # Cells which are not filled, are NaN by default
+            timeline_df.loc[student_groups, time_interval] = event["Building"]
 
         # Save to master DataFrame
         schedule_df.at[d, "schedule"] = timeline_df
@@ -128,4 +139,19 @@ if __name__ == "__main__":
     dftest.at["a", "sub_df"] = dfinsert
     print(dftest)
     print(dftest.at["a", "sub_df"])
-    #df_test = function_name_simonas()
+
+    # DataFrame of how certain exceptional event types should be adapted in the timetable
+    time_exceptions = [["exam", -15, 0],        # Students often show up early for exams, but can stay entire time
+                       ["lecture", 0, -15],     # Lectures are done 15 minutes before indicated
+                       ["colstructie", 0, -15]  # assumed = to lectures 
+                       ["seminar", 0, -15]      # assumed = to lectures 
+                       ["exercise class", 0, -15]  # assumed = to lectures 
+                       ["project", 0, -15]      # assumed = to lectures 
+                       ["practicum", 0, -15]    # assumed = to lectures 
+                       ["werkcollege", 0, -15]  # assumed = to lectures 
+                       ]
+    time_exceptions_df = pd.DataFrame(time_exceptions, columns=["type", "delta_start", "delta_end"])
+    time_exceptions_df.set_index("type", inplace=True)
+    print(time_exceptions_df)
+
+    #df_test = function_name_simonas(df_Frank, time_exceptions_df)
