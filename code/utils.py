@@ -62,7 +62,7 @@ def function_name_simonas(df:pd.DataFrame, time_exceptions_df:pd.DataFrame) -> p
 
             # Check if the event type has a time-exception
             matches = match_exceptions_to_type(time_exceptions_df, event_type)
-            if matches != False:
+            if matches != None:
                 time_start += timedelta(minutes=matches[0])
                 time_end += timedelta(minutes=matches[1])
 
@@ -112,7 +112,7 @@ def create_timeline(day_start:float, day_end:float, hour_intervals:int, day_date
 
     return times_dt
 
-def match_exceptions_to_type(df:pd.DataFrame, event_type:str) -> tuple:
+def match_exceptions_to_type(df:pd.DataFrame, event_type:str) -> tuple | None:
     """Check if a certain event_type (or string in general) is contained within the "type" column of df
 
     Args:
@@ -127,11 +127,11 @@ def match_exceptions_to_type(df:pd.DataFrame, event_type:str) -> tuple:
     
     matched_index = None    # Initialise variable to store index, and to check if a match occured
     for i, t in enumerate(df["type"]):
-        if t in event_type.lower(): # Does the specific type in the df, t, exist in the string-to-test
+        if t.lower() in event_type.lower(): # Does the specific type in the df, t, exist in the string-to-test
             matched_index = i
 
     if matched_index == None:   # If not matched, this is still None
-        return False
+        return None
     else:
         return (int(df.at[matched_index, "delta_start"]), int(df.at[matched_index, "delta_end"]))
 
