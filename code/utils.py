@@ -97,4 +97,5 @@ def timetable():
     return
 
 if __name__ == "__main__":
-    # Test the code here! but remove afterwards
+    ## Test the code here! but remove afterwards
+    debug = True
