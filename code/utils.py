@@ -63,8 +63,8 @@ def function_name_simonas(df:pd.DataFrame, time_exceptions_df:pd.DataFrame) -> p
             # Check if the event type has a time-exception
             matches = match_exceptions_to_type(time_exceptions_df, event_type)
             if matches != False:
-                time_start += matches[0]
-                time_end += matches[1]
+                time_start += timedelta(minutes=matches[0])
+                time_end += timedelta(minutes=matches[1])
 
             # Find which intervals of the timeline the event covers
             # Since times_dt are used as the *starting* times of each interval, we use >= and <
@@ -121,8 +121,8 @@ def match_exceptions_to_type(df:pd.DataFrame, event_type:str) -> tuple:
         event_type (str): the event type to be checked if exists in df["type"]
 
     Returns:
-        tuple: if a match is found, ("delta_start", "delta_end") of the corresponding time exception is returned,
-        otherwise False is returned
+        tuple: if a match is found, ("delta_start", "delta_end") of the corresponding time exception is returned
+        (both as int), otherwise False is returned
     """
     
     matched_index = None    # Initialise variable to store index, and to check if a match occured
@@ -133,7 +133,7 @@ def match_exceptions_to_type(df:pd.DataFrame, event_type:str) -> tuple:
     if matched_index == None:   # If not matched, this is still None
         return False
     else:
-        return (df.at[matched_index, "delta_start"], df.at[matched_index, "delta_end"])
+        return (int(df.at[matched_index, "delta_start"]), int(df.at[matched_index, "delta_end"]))
 
 def function_name_twan():
     return
