@@ -107,8 +107,9 @@ def create_daily_timetables(df:pd.DataFrame, time_exceptions_df:pd.DataFrame) ->
     df_dates = df["Start Datetime"].dt.date.unique()                # TODO: update colname
     schedule_df = pd.DataFrame(index=df_dates, columns=["schedule"], dtype=object)  # Initialise output
 
+    df_studentgroups = df["Student Groups"].str.split(", ").explode().unique()# TODO: update colname Get all unique student groups, exploding ensures subsets are opened
+
     for d in df_dates:  # Per unique date in the data
-        df_studentgroups = df["Student Groups"].str.split(", ").explode().unique()# TODO: update colname Get all unique student groups, exploding ensures subsets are opened
         df_dayfiltered = df[(df["Start Datetime"].dt.date == d)] # Get subset of events happening on day d
 
         # Initialise DataFrame stucture for day d
