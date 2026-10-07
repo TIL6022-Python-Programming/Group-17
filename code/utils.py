@@ -174,4 +174,5 @@ if __name__ == "__main__":
                        ["practicum", 0, -15],   # assumed = to lectures 
                        ["werkcollege", 0, -15], # assumed = to lectures 
                        ]
-    time_exceptions_df = pd.DataFrame(time_exceptions, columns=["type", "delta_start", "delta_end"])    
+    time_exceptions_df = pd.DataFrame(time_exceptions, columns=["type", "delta_start", "delta_end"])   
+     
