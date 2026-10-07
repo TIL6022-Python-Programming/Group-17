@@ -96,5 +96,5 @@ def function_name_dani():
 def timetable():
     return
 
-#if __name__ == "__main__":
+if __name__ == "__main__":
     # Test the code here! but remove afterwards
