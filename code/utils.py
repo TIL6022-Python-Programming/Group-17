@@ -16,6 +16,69 @@ from datetime import datetime, timedelta, time, date
 def downloader():
     return 
 
+
+def create_timeline(day_start:float, day_end:float, hour_intervals:int, day_date:datetime.date) -> np.ndarray:
+    """Create a np.ndarray consisting of the starting times of evenly spaced time intervals, starting at
+    day_start, ending at day_end (inclusive), and with hour_intervals in each hour. Each entry is a datetime
+    with the date component being equal to day_date
+
+    Args:
+        day_start (float): starting time of day as hours as float (e.g. 8.75)
+        day_end (float): ending time of day as hours as float (e.g. 18.5)
+        hour_intervals (int): number of intervals per hour
+        day_date (datetime.date): the date (year, month, day) on which the timeline occurs
+
+    Returns:
+        np.ndarray: starting times of each interval as datetime objects
+    """
+
+    assert day_start < day_end, "day_start must be smaller than day_end"
+    assert type(hour_intervals) == int, "hour_intervals must be type int"
+    assert 60 % hour_intervals == 0, ("hour_intervals must split the hour in integer parts, as events "
+                                     "only start on whole minutes")
+    
+    delta_t = 1 / hour_intervals
+    times_decimal = np.arange(day_start, day_end+delta_t, delta_t)
+    times_dt = np.zeros(np.shape(times_decimal), dtype='datetime64[m]')
+
+    for i, t in enumerate(times_decimal):
+        t = round(t, 10)                # Avoid floating point error (1.9999999999999998 = 2)
+        hrs = int(t)                    # Truncate decimal to get whole hours
+        mins = round((t - hrs) * 60)    # Remainder x 60 for minutes, round gives better vals than int 
+        mins %= 60                      # Avoid odd cases of rounding and mins becoming 60 (set to 0)
+
+        times_dt[i] = datetime.combine(day_date, time(hrs, mins))
+
+    return times_dt
+
+
+def match_exceptions_to_type(df:pd.DataFrame, event_type:str) -> tuple | None:
+    """Check if a certain event_type (or string in general) is contained within the "type" column of df.
+    For instance, the event type "Written Exam with registration on campus" contains "exam".
+    Assumes only one match can be found per string, if more exist, the last is kept.
+
+    Args:
+        df (pd.DataFrame): corresponding to the DataFrame of exceptional event types and how their starting/end 
+        times have to be adjusted in minutes. Must have the rows "type" (str), "delta_start" (int), and 
+        "delta_end" (int).
+        event_type (str): the event type to be checked if exists in df["type"]
+
+    Returns:
+        tuple: if a match is found, (delta_start, delta_end) of the corresponding time exception is returned
+        (both as int), otherwise None is returned
+    """
+    
+    matched_index = None    # Initialise variable to store the index, and to check if a match occured
+    for i, t in enumerate(df["type"]):
+        if t.lower() in event_type.lower(): # Does the specific type in the df, t, exist in the string-to-test
+            matched_index = i
+
+    if matched_index == None:   # If not matched, this is still None
+        return None
+    else:
+        return (int(df.at[matched_index, "delta_start"]), int(df.at[matched_index, "delta_end"]))
+
+
 def create_daily_timetables(df:pd.DataFrame, time_exceptions_df:pd.DataFrame) -> pd.DataFrame:
     """Create a nested pd.DataFrame containing the schedules of each student group per date - that is, at what 
     building each student group has to be at a certain time. Also, exceptions regarding starting and ending time 
@@ -86,68 +149,6 @@ def create_daily_timetables(df:pd.DataFrame, time_exceptions_df:pd.DataFrame) ->
     return schedule_df
 
 
-def create_timeline(day_start:float, day_end:float, hour_intervals:int, day_date:datetime.date) -> np.ndarray:
-    """Create a np.ndarray consisting of the starting times of evenly spaced time intervals, starting at
-    day_start, ending at day_end (inclusive), and with hour_intervals in each hour. Each entry is a datetime
-    with the date component being equal to day_date
-
-    Args:
-        day_start (float): starting time of day as hours as float (e.g. 8.75)
-        day_end (float): ending time of day as hours as float (e.g. 18.5)
-        hour_intervals (int): number of intervals per hour
-        day_date (datetime.date): the date (year, month, day) on which the timeline occurs
-
-    Returns:
-        np.ndarray: starting times of each interval as datetime objects
-    """
-
-    assert day_start < day_end, "day_start must be smaller than day_end"
-    assert type(hour_intervals) == int, "hour_intervals must be type int"
-    assert 60 % hour_intervals == 0, ("hour_intervals must split the hour in integer parts, as events "
-                                     "only start on whole minutes")
-    
-    delta_t = 1 / hour_intervals
-    times_decimal = np.arange(day_start, day_end+delta_t, delta_t)
-    times_dt = np.zeros(np.shape(times_decimal), dtype='datetime64[m]')
-
-    for i, t in enumerate(times_decimal):
-        t = round(t, 10)                # Avoid floating point error (1.9999999999999998 = 2)
-        hrs = int(t)                    # Truncate decimal to get whole hours
-        mins = round((t - hrs) * 60)    # Remainder x 60 for minutes, round gives better vals than int 
-        mins %= 60                      # Avoid odd cases of rounding and mins becoming 60 (set to 0)
-
-        times_dt[i] = datetime.combine(day_date, time(hrs, mins))
-
-    return times_dt
-
-
-def match_exceptions_to_type(df:pd.DataFrame, event_type:str) -> tuple | None:
-    """Check if a certain event_type (or string in general) is contained within the "type" column of df.
-    For instance, the event type "Written Exam with registration on campus" contains "exam".
-    Assumes only one match can be found per string, if more exist, the last is kept.
-
-    Args:
-        df (pd.DataFrame): corresponding to the DataFrame of exceptional event types and how their starting/end 
-        times have to be adjusted in minutes. Must have the rows "type" (str), "delta_start" (int), and 
-        "delta_end" (int).
-        event_type (str): the event type to be checked if exists in df["type"]
-
-    Returns:
-        tuple: if a match is found, (delta_start, delta_end) of the corresponding time exception is returned
-        (both as int), otherwise None is returned
-    """
-    
-    matched_index = None    # Initialise variable to store the index, and to check if a match occured
-    for i, t in enumerate(df["type"]):
-        if t.lower() in event_type.lower(): # Does the specific type in the df, t, exist in the string-to-test
-            matched_index = i
-
-    if matched_index == None:   # If not matched, this is still None
-        return None
-    else:
-        return (int(df.at[matched_index, "delta_start"]), int(df.at[matched_index, "delta_end"]))
-
-
 def function_name_twan():
     return
 
@@ -175,4 +176,3 @@ if __name__ == "__main__":
                        ["werkcollege", 0, -15], # assumed = to lectures 
                        ]
     time_exceptions_df = pd.DataFrame(time_exceptions, columns=["type", "delta_start", "delta_end"])   
-     
