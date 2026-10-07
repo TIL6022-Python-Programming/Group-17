@@ -60,10 +60,11 @@ def function_name_simonas(df:pd.DataFrame, time_exceptions_df:pd.DataFrame) -> p
             time_end = event["End Datetime"].dt.date     # TODO: update colname
             event_type = event["Type"]          # TODO: update colname
 
-            # This is applicable if any of the "type"s in time_exceptions_df are contained in the event's type 
-            if any(t in event_type for t in time_exceptions_df["type"]):
-                time_start += timedelta(minutes=time_exceptions_df.loc[event_type, "delta_start"])
-                time_end += timedelta(minutes=time_exceptions_df.loc[event_type, "delta_end"])
+            # Check if the event type has a time-exception
+            matches = match_exceptions_to_type(time_exceptions_df, event_type)
+            if matches != False:
+                time_start += matches[0]
+                time_end += matches[1]
 
             # Find which intervals of the timeline the event covers
             # Since times_dt are used as the *starting* times of each interval, we use >= and <
@@ -111,6 +112,29 @@ def create_timeline(day_start:float, day_end:float, hour_intervals:int, day_date
 
     return times_dt
 
+def match_exceptions_to_type(df:pd.DataFrame, event_type:str) -> tuple:
+    """Check if a certain event_type (or string in general) is contained within the "type" column of df
+
+    Args:
+        df (pd.DataFrame): corresponding to the DataFrame of exceptional event types and how their starting/end times 
+        have to be adjusted. Must have the rows "type" (str), "delta_start" (int), and "delta_end" (int).
+        event_type (str): the event type to be checked if exists in df["type"]
+
+    Returns:
+        tuple: if a match is found, ("delta_start", "delta_end") of the corresponding time exception is returned,
+        otherwise False is returned
+    """
+    
+    matched_index = None    # Initialise variable to store index, and to check if a match occured
+    for i, t in enumerate(df["type"]):
+        if t in event_type.lower(): # Does the specific type in the df, t, exist in the string-to-test
+            matched_index = i
+
+    if matched_index == None:   # If not matched, this is still None
+        return False
+    else:
+        return (df.at[matched_index, "delta_start"], df.at[matched_index, "delta_end"])
+
 def function_name_twan():
     return
 
@@ -157,6 +181,12 @@ if __name__ == "__main__":
     input_test = [[],]
     input_test_df = pd.DataFrame(input_test, columns=["Start Datetime", "End Datetime", 
                                                       "Student Groups", "Type", "Building"])
-    #df_test = function_name_simonas(df_Frank, time_exceptions_df)
-
+    
+    print(match_exceptions_to_type(time_exceptions_df, "Lecture"))
+    print(match_exceptions_to_type(time_exceptions_df, "Colstructie"))
+    print(match_exceptions_to_type(time_exceptions_df, "Mentor Meeting"))
+    print(match_exceptions_to_type(time_exceptions_df, "Written Exam with registration on campus"))
+    print(match_exceptions_to_type(time_exceptions_df, "Mentor Meeting") == False)
+    print(match_exceptions_to_type(time_exceptions_df, "Written Exam with registration on campus") == False)
     #print(create_timeline(8., 12., 4, date(2026, 10, 6)))
+    
