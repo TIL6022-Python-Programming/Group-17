@@ -286,15 +286,16 @@ def create_daily_timetables(df:pd.DataFrame, time_exceptions_df:pd.DataFrame) ->
     # Set inputs for create_timeline(). Use earliest and latest timestamp of entire df so that all
     # daily schedules are of the same length, but still adaptive to the data
     time_min = df["Start Datetime"].dt.time.min()
-    time_max = df["Start Datetime"].dt.time.max()
+    time_max = df["End Datetime"].dt.time.max()
     day_start = time_min.hour + time_min.minute/60.0    # In hours, as float
     day_end = time_max.hour + time_max.minute/60.0      # In hours, as float
     hour_intervals = 4  # How many times to split the hour (4 -> 15min intervals)
 
-    df_dates = df["Start Datetime"].dt.date.unique()                # TODO: update colname
+    df_dates = df["Start Datetime"].dt.date.unique()
     schedule_df = pd.DataFrame(index=df_dates, columns=["schedule"], dtype=object)  # Initialise output
 
-    df_studentgroups = df["Student Groups"].str.split(", ").explode().unique()# TODO: update colname Get all unique student groups, exploding ensures subsets are opened
+    # Get all unique student groups, exploding ensures subsets are opened
+    df_studentgroups = df["Student set(s) cleaned"].str.split(", ").explode().unique()
 
     for d in df_dates:  # Per unique date in the data
         df_dayfiltered = df[(df["Start Datetime"].dt.date == d)] # Get subset of events happening on day d
@@ -306,13 +307,13 @@ def create_daily_timetables(df:pd.DataFrame, time_exceptions_df:pd.DataFrame) ->
         # Go through each event in calendar on that date. No need to store the index of iteration.
         # Note that if events overlap, each timeslot will be populated with the last iteration affecting that slot
         for _, event in df_dayfiltered.iterrows():
-            student_groups = event["Student Groups"].split(", ")    # Can be multiple groups # TODO: update colname
+            student_groups = event["Student set(s) cleaned"].split(", ")    # Can be multiple groups
 
             # Starting/ending times of events must be adjusted depending on event type
             # (e.g. lectures end 15 minutes early, and students show up early to exams)
-            time_start = event["Start Datetime"]# TODO: update colname
-            time_end = event["End Datetime"]    # TODO: update colname
-            event_type = event["Type"]          # TODO: update colname
+            time_start = event["Start Datetime"]
+            time_end = event["End Datetime"]
+            event_type = event["Type"]
 
             assert time_start.date() == time_end.date(), (f"Events must start and end on the same date, got "
                                                           f"{time_start.date()} and {time_end.date()}.")
@@ -343,7 +344,7 @@ def function_name_twan():
 def function_name_dani():
     return
 
-def timetable():
+def timetable_final():  # Simonas: renamed function since overlaps with Frank's code
     return
 
 
@@ -362,5 +363,16 @@ if __name__ == "__main__":
                        ["project", 0, -15],     # assumed = to lectures 
                        ["practicum", 0, -15],   # assumed = to lectures 
                        ["werkcollege", 0, -15], # assumed = to lectures 
+                       ["computer practical", 0, -15] # assumed = to lectures 
                        ]
     time_exceptions_df = pd.DataFrame(time_exceptions, columns=["type", "delta_start", "delta_end"])   
+
+
+    # Frank
+    df_filtered = timetable("code/Timetable_data_Sem1.csv")
+    #df_filtered.to_csv("testing_mod1.csv")
+
+    # Simonas
+    student_timetables_df = create_daily_timetables(df_filtered, time_exceptions_df)
+    #test_date = date(2027, 1, 25)
+    #student_timetables_df.at[test_date, "schedule"].to_csv("testing_mod1and2_"+str(test_date)+".csv")
