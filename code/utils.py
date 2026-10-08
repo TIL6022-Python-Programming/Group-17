@@ -64,7 +64,7 @@ for _, row in input_df.iterrows():
                 if origin_building is None:
                     #heenreis: Eerste activiteit van de dag. Trip van huis naar de eerste activiteit.
                     trips.append({
-                        'Origin (O)': 'Huis',
+                        'Origin (O)': '0', # Huis
                         'Destination (D)': building,
                         'Departuretime (Ot)': slot - pd.Timedelta(minutes=30), # Voorbeeld: 30 min reistijd
                         'Arrivaltime (Dt)': slot,                              # Starttijd van eerste activiteit van de dag
@@ -95,7 +95,7 @@ for _, row in input_df.iterrows():
         if origin_building is not None:
             trips.append({
                 'Origin (O)': origin_building,
-                'Destination (D)': 'Huis',
+                'Destination (D)': '0', #Huis
                 'Departuretime (Ot)': departure_time,                 # Tijdstip dat de laatste les eindigde
                 'Arrivaltime (Dt)': departure_time + pd.Timedelta(minutes=30), # Aankomst thuis (+30 min reistijd, voorbeeld, dit is uiteindelijk niet relevant)
                 'Studentgroup (Sg)': group_name
