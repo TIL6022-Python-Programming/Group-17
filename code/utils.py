@@ -114,4 +114,3 @@ if __name__ == "__main__":
     debug = True
     if debug:
         print("Hello World")
-        print(create_timetable("code/files/dienstregeling.csv"))
