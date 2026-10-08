@@ -62,8 +62,14 @@ for _, row in input_df.iterrows():
                 # Er een activiteit op dit tijdstip 
                 
                 if origin_building is None:
-                    # Dit is de eerste activiteit van de dag voor deze groep
-                    pass
+                    #heenreis: Eerste activiteit van de dag. Trip van huis naar de eerste activiteit.
+                    trips.append({
+                        'Origin (O)': 'Huis',
+                        'Destination (D)': building,
+                        'Departuretime (Ot)': slot - pd.Timedelta(minutes=30), # Voorbeeld: 30 min reistijd
+                        'Arrivaltime (Dt)': slot,                              # Starttijd van eerste activiteit van de dag
+                        'Studentgroup (Sg)': group_name
+                    })
                 elif building != origin_building:
                     # De student komt aan bij een nieuw gebouw!
                     # Leg de verplaatsing vast vanuit het vorige gebouw
@@ -84,6 +90,16 @@ for _, row in input_df.iterrows():
                 # De origin_building en departure_time wordt niet aangepast.
                 # Zo blijft de code onthouden waar en wanneer de student voor het laatst een les had.
                 pass
+
+             # terugreis: Als de dag voorbij is en de student heeft alle activiteiten gehad, gaat hij/zij naar huis
+        if origin_building is not None:
+            trips.append({
+                'Origin (O)': origin_building,
+                'Destination (D)': 'Huis',
+                'Departuretime (Ot)': departure_time,                 # Tijdstip dat de laatste les eindigde
+                'Arrivaltime (Dt)': departure_time + pd.Timedelta(minutes=30), # Aankomst thuis (+30 min reistijd, voorbeeld, dit is uiteindelijk niet relevant)
+                'Studentgroup (Sg)': group_name
+            })
 
 # Omzetten naar het gewenste output (een tabel) 
 output_df = pd.DataFrame(trips)
