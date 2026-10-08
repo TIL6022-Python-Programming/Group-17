@@ -82,7 +82,7 @@ def create_timetable(dienstregeling_path: str) -> pd.DataFrame:
 
 
 if __name__ == "__main__":
-    ## Test the code here! but remove afterwards
+    ## Test the code here! but remove before committing to main
     debug = True
     if debug:
-        print(create_timetable("code/files/dienstregeling.csv").head())
+        print("Hello World")
