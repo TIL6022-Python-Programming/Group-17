@@ -427,8 +427,55 @@ def create_tram_timetable(dienstregeling_path: str) -> pd.DataFrame:
     return tram_schedule_df
 
 
+""" 
+How will this work?
+Input: any ODT pair.
+Step 1: From OD pair, assume embarkation / disembarkation at certain station. (import dict or file)
+Step 2: from time, assume embarkation / disembarkation at certain place in timetable 
+        (HOW? maybe a percentage that arrives 1 tram after, 1 tram before, 2 trams before).
+Step 3: Logic that gets this data (what form?) and the tram schedule and appends business at tram at each station between O and D.
+"""
+
+def import_assumptions(path: str) -> tuple[pd.DataFrame, pd.Series]:
+    od_assumptions = pd.read_csv(path)
+    od_assumptions.set_index("building")
+    time_assumptions = pd.Series([0.10,0.60,0.30]) # Assuming 10% takes a tram that's too late, 60% the tram that arrives just before start and 30% tram that arrives before that one.
+    return od_assumptions, time_assumptions
+
+
+# The code below is placeholder for what Twan will generate!
+ODT_DF = pd.DataFrame([[0,8,datetime(2026,11,9,8,45),"group1"],
+                       [36,0,datetime(2026,11,9,10,30), "group2"],
+                       [0,64,datetime(2026,11,9,8,45),"group3"],
+                       [8,36,datetime(2026,11,9,8,45),"group1"]], columns=["Origin", "Destination", "Time", "Group"])
+
+GROUP_DF = pd.DataFrame([["group1", 10],["group2", 5], ["group3", 20], ["group4",2]], columns=["Group", "Amount"])
+GROUP_DF.set_index("Group")
+
+OD_ASS, TIME_ASS = import_assumptions("code/files/od_assumption.csv")
+# -----------------------------------------------------------------------------------
+
+def read_people(group: str, groups: pd.DataFrame) -> int:
+    amount = groups.loc[group]["Amount"]
+    return amount
+
+def read_timetable_assign_people(tram_schedule: pd.DataFrame, odt: pd.DataFrame, groups: pd.DataFrame):
+    tram_schedule_business = tram_schedule.insert(7,column="Berlageweg-Schoemakerstraat Pax", value=None)
+    tram_schedule_business.insert(6,column="Mekelpark-Berlageweg Pax", value=None)
+    tram_schedule_business.insert(5,column="Aula-Mekelpark Pax", value=None)
+    tram_schedule_business.insert(4,column="Julianalaan-Aula Pax", value=None)
+    tram_schedule_business.insert(3,column="Zuidpoort-Julianalaan Pax", value=None)
+    tram_schedule_business.insert(2,column="Station-Zuidpoort Pax", value=None)
+    for i, schedule_item in odt.iterrows():
+        potential_passengers = read_people(schedule_item["Group"], groups)
+        relevant_assumption_row = OD_ASS[OD_ASS["building"]==schedule_item["Building"]]
+        print(relevant_assumption_row)
+    return
+
+
 if __name__ == "__main__":
     ## Test the code here! but remove before committing to main
     debug = True
     if debug:
         print("Hello World")
+        read_timetable_assign_people(create_tram_timetable("code/files/dienstregeling.csv"), ODT_DF, GROUP_DF)
