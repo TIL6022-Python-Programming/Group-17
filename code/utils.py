@@ -9,7 +9,7 @@ Other conventions:
 """
 
 # IMPORTS
-import numpy as np
+# import numpy as np
 import pandas as pd
 
 def downloader():
@@ -27,7 +27,7 @@ def function_name_dani():
 import datetime as dt
 
 class TramScheduleBuilder():
-    def __init__(self, id, direction: str, departure_time: dt.datetime):
+    def __init__(self, id: str, direction: str, departure_time: dt.datetime):
         self.dept = departure_time
         self.id = id
         if direction == "south":
@@ -38,7 +38,7 @@ class TramScheduleBuilder():
             self.mekelpark = self.dept + dt.timedelta(minutes = 1)
             self.berlageweg = self.dept + dt.timedelta(minutes = 2)
             self.schoemakerstraat = self.dept + dt.timedelta(minutes = 1)
-        if direction == "north":
+        else:
             self.schoemakerstraat = self.dept + dt.timedelta(minutes = 0)
             self.berlageweg = self.dept + dt.timedelta(minutes = 1)
             self.mekelpark = self.dept + dt.timedelta(minutes = 2)
@@ -47,21 +47,20 @@ class TramScheduleBuilder():
             self.zuidpoort = self.dept + dt.timedelta(minutes = 2)
             self.station = self.dept + dt.timedelta(minutes = 3)
 
-    def get_timetable_row(self):
-        row = [self.id,
-               self.station, 
+    def get_timetable_row(self) -> pd.Series:
+        row = pd.Series([self.station, 
                self.zuidpoort, 
                self.julianalaan, 
                self.aula, 
                self.mekelpark, 
                self.berlageweg, 
-               self.schoemakerstraat]
+               self.schoemakerstraat])
         return row
 
     
 def create_timetable(dienstregeling_path: str) -> pd.DataFrame:
     starttimes_df = pd.read_csv(dienstregeling_path)
-    schedule_df = pd.DataFrame(data=None, columns=["ID", 
+    schedule_df = pd.DataFrame(data=None, columns=["ID",
                                                    "Station",
                                                    "Zuidpoort",
                                                    "Julianalaan",
@@ -70,13 +69,13 @@ def create_timetable(dienstregeling_path: str) -> pd.DataFrame:
                                                    "Berlageweg",
                                                    "Schoemakerstraat"])
     for i, tram in starttimes_df.iterrows():
-        start_time = dt.datetime(starttimes_df["year"],
-                                 starttimes_df["month"],
-                                 starttimes_df["day"],
-                                 starttimes_df["hour"],
-                                 starttimes_df["minute"])
-        schedule = TramScheduleBuilder(starttimes_df['id'],
-                                       starttimes_df['direction'],
+        start_time = dt.datetime(tram["year"],
+                                 tram["month"],
+                                 tram["day"],
+                                 tram["hour"],
+                                 tram["minute"])
+        schedule = TramScheduleBuilder(tram['id'],
+                                       tram['direction'],
                                        start_time)
         schedule_df.loc[i] = schedule.get_timetable_row()
     return schedule_df
@@ -86,4 +85,4 @@ if __name__ == "__main__":
     ## Test the code here! but remove afterwards
     debug = True
     if debug:
-        print(create_timetable("dienstregeling.csv").head())
+        print(create_timetable("code/files/dienstregeling.csv").head())
