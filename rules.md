@@ -10,4 +10,5 @@
 
 ## Specific coding rules
 - TU Delft buildings: denote using official building number
-- Student groups: AAyXgY, where AA is the two-letter abbreviation for the programme, X the BSc year (1, 2, 3), and Y the group number. Keep the "y" and "g".
+- Student groups: FF-PP-YX-GrY, where FF is the abbreviation of the faculty or programme owner (e.g. ME, AS, CEG, EEMCS), PP the abbreviation of the programme (e.g. KT, WB, TI; omitted if the faculty has only one programme), X the BSc year (1, 2, 3), and Y the group number or group code (e.g. 4 or A1). Parts are separated by hyphens.
+- Use `datetime` objects for any time-related data
