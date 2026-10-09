@@ -436,46 +436,124 @@ Step 2: from time, assume embarkation / disembarkation at certain place in timet
 Step 3: Logic that gets this data (what form?) and the tram schedule and appends business at tram at each station between O and D.
 """
 
-def import_assumptions(path: str) -> tuple[pd.DataFrame, pd.Series]:
+def import_assumptions(path: str) -> tuple[pd.DataFrame, pd.DataFrame]:
     od_assumptions = pd.read_csv(path)
-    od_assumptions.set_index("building")
-    time_assumptions = pd.Series([0.10,0.60,0.30]) # Assuming 10% takes a tram that's too late, 60% the tram that arrives just before start and 30% tram that arrives before that one.
+    # od_assumptions.set_index("building")
+    time_assumptions = pd.DataFrame([[1,0.10],[0,0.60],[-1,0.30]], columns=["Tram Index","Pax Fraction"]) # Assuming 10% takes a tram that's too late, 60% the tram that arrives just before start and 30% tram that arrives before that one.
     return od_assumptions, time_assumptions
 
 
 # The code below is placeholder for what Twan will generate!
-ODT_DF = pd.DataFrame([[0,8,datetime(2026,11,9,8,45),"group1"],
-                       [36,0,datetime(2026,11,9,10,30), "group2"],
-                       [0,64,datetime(2026,11,9,8,45),"group3"],
-                       [8,36,datetime(2026,11,9,8,45),"group1"]], columns=["Origin", "Destination", "Time", "Group"])
+ODT_DF = pd.DataFrame([[0,8,None,datetime(2026,11,9,8,45),"group1"],
+                       [36,0,datetime(2026,11,9,10,30),None,"group2"],
+                       [0,64,None,datetime(2026,11,9,8,45),"group3"],
+                       [8,36,datetime(2026,11,9,8,30),datetime(2026,11,9,8,45),"group1"]], columns=["Origin", "Destination","DepartureTime", "ArrivalTime", "Group"])
 
 GROUP_DF = pd.DataFrame([["group1", 10],["group2", 5], ["group3", 20], ["group4",2]], columns=["Group", "Amount"])
 GROUP_DF.set_index("Group")
-
-OD_ASS, TIME_ASS = import_assumptions("code/files/od_assumption.csv")
 # -----------------------------------------------------------------------------------
 
+
+OD_ASS, TIME_ASS = import_assumptions("code/files/od_assumption.csv")
+
+leg_dict = {
+    "Station": "Station-Zuidpoort Pax",
+    "Zuidpoort": "Zuidpoort-Julianalaan Pax",
+    "Julianalaan": "Julianalaan-Aula Pax",
+    "Aula": "Aula-Mekelpark Pax",
+    "Mekelpark": "Mekelpark-Berlageweg Pax",
+    "Berlageweg": "Berlageweg-Schoemakerstraat Pax"
+}
+
+leg_dict_idx = {key: i for i, key in enumerate(leg_dict)}
+
 def read_people(group: str, groups: pd.DataFrame) -> int:
-    amount = groups.loc[group]["Amount"]
+    amount = groups[groups["Group"]==group]["Amount"]
     return amount
 
+def origin_or_dest(row: pd.Series) -> tuple[str,str]:
+
+    return 
+
 def read_timetable_assign_people(tram_schedule: pd.DataFrame, odt: pd.DataFrame, groups: pd.DataFrame):
-    tram_schedule_business = tram_schedule.insert(7,column="Berlageweg-Schoemakerstraat Pax", value=None)
+    tram_schedule_business = tram_schedule
+    tram_schedule_business.insert(7,column="Berlageweg-Schoemakerstraat Pax", value=None)
     tram_schedule_business.insert(6,column="Mekelpark-Berlageweg Pax", value=None)
     tram_schedule_business.insert(5,column="Aula-Mekelpark Pax", value=None)
     tram_schedule_business.insert(4,column="Julianalaan-Aula Pax", value=None)
     tram_schedule_business.insert(3,column="Zuidpoort-Julianalaan Pax", value=None)
     tram_schedule_business.insert(2,column="Station-Zuidpoort Pax", value=None)
-    for i, schedule_item in odt.iterrows():
+    for _, schedule_item in odt.iterrows():
         potential_passengers = read_people(schedule_item["Group"], groups)
-        relevant_assumption_row = OD_ASS[OD_ASS["building"]==schedule_item["Building"]]
-        print(relevant_assumption_row)
+        
+        # ToDo: Add logic that identifies which (origin/destination) is relevant 
+        # and returns that building. (instead of schedule_item["origin"])
+        destination_relevant_assumption_row = OD_ASS[OD_ASS["building"]==schedule_item["Destination"]]
+        # ToDo: Add logic that identifies the (dis)embarkation location and 
+        # selects three trams around the relevant departure/arrival time
+        stop = destination_relevant_assumption_row.columns[destination_relevant_assumption_row.iloc[0].eq(0.0)][0]
+
+        idx = tram_schedule_business[tram_schedule_business[stop] <= schedule_item["ArrivalTime"]].index[-1]
+        for _, tram in TIME_ASS.iterrows():
+            tram_id = int(idx+tram["Tram Index"])
+            fraction = tram["Pax Fraction"]
+            for leg in leg_dict:
+                tram_schedule_business.iloc[tram_id][leg_dict[leg]] = destination_relevant_assumption_row[leg] * fraction * potential_passengers
+        tram_schedule_business.to_clipboard()
+        print(tram_schedule_business)
     return
 
+PAX_NUMBER = pd.DataFrame([["20261109S1",10,10,10,5,0,0]], columns=["Tram Index","Station-Zuidpoort Pax","Zuidpoort-Julianalaan Pax",
+    "Julianalaan-Aula Pax","Aula-Mekelpark Pax","Mekelpark-Berlageweg Pax","Berlageweg-Schoemakerstraat Pax"])
+
+od_dict = {
+    # BUILDING: "Tramstop",
+    0: "Station",
+    8: "Julianalaan",
+    36: "Mekelpark",
+    32: "Aula"
+}
+
+def add_pax(schedule: pd.DataFrame, pax_number: pd.DataFrame) -> pd.DataFrame:
+    tram_id = pax_number["Tram Index"]
+    tram_schedule_business = schedule
+    tram_schedule_business.insert(7,column="Berlageweg-Schoemakerstraat Pax", value=None)
+    tram_schedule_business.insert(6,column="Mekelpark-Berlageweg Pax", value=None)
+    tram_schedule_business.insert(5,column="Aula-Mekelpark Pax", value=None)
+    tram_schedule_business.insert(4,column="Julianalaan-Aula Pax", value=None)
+    tram_schedule_business.insert(3,column="Zuidpoort-Julianalaan Pax", value=None)
+    tram_schedule_business.insert(2,column="Station-Zuidpoort Pax", value=None)
+    tram_schedule_business.set_index("ID")
+    print(tram_schedule_business.head())
+    tram_schedule_business.to_clipboard()
+    # for leg in leg_dict:
+    #     print(leg)
+    #     tram_schedule_business.loc[tram_id, leg_dict[leg]] = pax_number[leg_dict[leg]]
+    
+    return tram_schedule_business
+
+def read_timetable(odt: pd.DataFrame, groups: pd.DataFrame):
+    # Iterate over each row in the timetable, adding values to the occupancy each time
+    for i, row in odt.iterrows():
+        # Find origin and destination and couple this to the tramstop
+
+        # If the OD pair is eligible (origin and destination sufficiently far from each other), find which trams can be taken
+
+        # Maybe another if statement: if origin or destination =! 0 or Station, then all takes one tram
+
+        # For tram stop and arrival time, assign frac of the students as pax for trams as defined in time_assumptions
+        #     This should create a dataframe with index Tram Number and the fraction per leg.
+
+        # Use the above created dataframe to add fraction per leg * students per group to the tram
+        origin_tramstop, destination_tramstop = od_dict[row["Origin"]], od_dict[row["Destination"]]
+        if abs(leg_dict_idx.get(origin_tramstop)-leg_dict_idx.get(destination_tramstop)) >= MINIMUM_STOP_DIFFERENCE:
+            return
+    return
 
 if __name__ == "__main__":
     ## Test the code here! but remove before committing to main
     debug = True
     if debug:
         print("Hello World")
-        read_timetable_assign_people(create_tram_timetable("code/files/dienstregeling.csv"), ODT_DF, GROUP_DF)
+        add_pax(create_tram_timetable("code/files/dienstregeling.csv"),PAX_NUMBER)
+        # read_timetable_assign_people(create_tram_timetable("code/files/dienstregeling.csv"), ODT_DF, GROUP_DF)
