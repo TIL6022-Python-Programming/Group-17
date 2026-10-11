@@ -13,6 +13,8 @@ Other conventions:
 import pandas as pd
 from datetime import datetime, timedelta, time, date
 import re
+import numpy as np
+from tqdm import tqdm
 
 # ---------------------------------------------------------------- timetable
 SUBJECT_ABBREVIATIONS = {
@@ -513,7 +515,7 @@ Step 3: Logic that gets this data (what form?) and the tram schedule and appends
 ODT_DF = pd.DataFrame([[0,8,None,datetime(2026,11,9,8,45),"group1"],
                        [36,0,datetime(2026,11,9,10,30),None,"group2"],
                        [0,64,None,datetime(2026,11,9,8,45),"group3"],
-                       [8,36,datetime(2026,11,9,8,30),datetime(2026,11,9,8,45),"group1"]], columns=["Origin", "Destination","DepartureTime", "ArrivalTime", "Group"])
+                       [8,36,datetime(2026,11,9,8,30),datetime(2026,11,9,8,45),"group1"]], columns=["Origin (O)", "Destination (D)","Departuretime (Ot)", "Arrivaltime (Dt)", "Studentgroup (Sg)"])
 
 GROUP_DF = pd.DataFrame([["group1", 60],["group2", 5], ["group3", 20], ["group4",2]], columns=["Group", "Amount"])
 group_df = GROUP_DF.set_index("Group")
@@ -575,8 +577,8 @@ def find_trams(tram_schedule_df: pd.DataFrame,
     Returns:
         pd.DataFrame: the rows of the tram schedule that are possible
     """
-    arr_trams = tram_schedule_df[tram_schedule_df[destination] < arr_time][tram_schedule_df["Direction"] == direction]
-    dest_trams = tram_schedule_df[tram_schedule_df[origin] > dep_time][tram_schedule_df["Direction"] == direction]
+    arr_trams = tram_schedule_df[(tram_schedule_df[destination] < arr_time) * (tram_schedule_df["Direction"] == direction)]
+    dest_trams = tram_schedule_df[(tram_schedule_df[origin] > dep_time) * (tram_schedule_df["Direction"] == direction)]
     
     if arr_trams.empty:
         possible_trams = dest_trams
@@ -617,12 +619,16 @@ def read_timetable(tram_schedule_busyness: pd.DataFrame, odt: pd.DataFrame, grou
         pd.DataFrame: updated version of tram_schedule_busyness
     """
     # Iterate over each row in the timetable, adding values to the occupancy each time
-    for _, row in odt.iterrows():
+    for _, row in tqdm(odt.iterrows(), total = odt.shape[0]):
         # Find origin and destination and couple this to the tramstop
-        origin_tramstop, destination_tramstop = od_dict[row["Origin"]], od_dict[row["Destination"]]
+        try:
+            origin_tramstop, destination_tramstop = od_dict[int(row["Origin (O)"])], od_dict[int(row["Destination (D)"])]
+        except KeyError:
+            # print(f"Building {row["Origin (O)"]} not yet in od_dict")
+            continue
         # Also read departure time, arrival time and the relevant group
-        departure_time, arrival_time = row["DepartureTime"], row["ArrivalTime"]
-        group = row["Group"]
+        departure_time, arrival_time = row["Departuretime (Ot)"], row["Arrivaltime (Dt)"]
+        group = row["Studentgroup (Sg)"]
 
         stop_number_origin = leg_dict_idx.get(origin_tramstop)
         stop_number_dest = leg_dict_idx.get(destination_tramstop)
@@ -645,7 +651,7 @@ def read_timetable(tram_schedule_busyness: pd.DataFrame, odt: pd.DataFrame, grou
         # Now we have a dataframe with which trams are taken, and how much of the group takes a certain tram
         # We need to know how many people of the group take a tram in general (assumption currently) 
         #   and assign the legs with this amount of people
-        no_people = groups["Amount"].loc[group]
+        no_people = 1 #groups["Amount"].loc[group] ##Placeholder
         busyness_data = []
         for tram in tram_frac_dict:
             row = [tram,0,0,0,0,0,0]
@@ -705,7 +711,7 @@ if __name__ == "__main__":
 
 
     # Frank
-    df_filtered = timetable("code/Timetable_data_Sem1.csv")
+    df_filtered = timetable("code/files/Timetable_data_Sem1.csv")
     #df_filtered.to_csv("testing_mod1.csv")
 
     # Simonas
@@ -716,3 +722,7 @@ if __name__ == "__main__":
     # Laad de pickle file in
     ODT_pairs = generate_ODT_pairs(student_timetables_df)
     print(ODT_pairs)
+
+    tbs = create_busyness_schedule(pd.read_pickle("code/files/tram_timetable_test_indexed.pkl"))
+    tbs = read_timetable(tbs,ODT_pairs, group_df)
+    tbs.to_clipboard()
