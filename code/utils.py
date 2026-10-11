@@ -447,7 +447,7 @@ ODT_DF = pd.DataFrame([[0,8,None,datetime(2026,11,9,8,45),"group1"],
                        [8,36,datetime(2026,11,9,8,30),datetime(2026,11,9,8,45),"group1"]], columns=["Origin", "Destination","DepartureTime", "ArrivalTime", "Group"])
 
 GROUP_DF = pd.DataFrame([["group1", 10],["group2", 5], ["group3", 20], ["group4",2]], columns=["Group", "Amount"])
-GROUP_DF.set_index("Group")
+group_df = GROUP_DF.set_index("Group")
 # -----------------------------------------------------------------------------------
 
 def import_assumptions(path: str) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -477,7 +477,8 @@ od_dict = {
     0: "Station",
     8: "Julianalaan",
     36: "Mekelpark",
-    32: "Aula"
+    32: "Aula",
+    64: "Berlageweg"
 }
 
 MINIMUM_STOP_DIFFERENCE = 2
@@ -510,14 +511,15 @@ def read_timetable_assign_people(tram_schedule: pd.DataFrame, odt: pd.DataFrame,
         tram_schedule_busyness.to_clipboard()
         print(tram_schedule_busyness)
     return
+## -----------------------------
 
 def add_pax(schedule: pd.DataFrame, pax_number: pd.DataFrame) -> pd.DataFrame:
     tram_id = pax_number["Tram Index"]
     for leg in leg_dict:
-        print(leg)
-        tram_schedule_busyness.loc[tram_id, leg_dict[leg]] += pax_number[leg_dict[leg]]
-    
-    return tram_schedule_busyness
+        schedule.add(pax_number)
+        schedule.loc[tram_id, leg_dict[leg]] += pax_number[leg_dict[leg]].values
+
+    return schedule
 
 def find_trams(tram_schedule_df: pd.DataFrame, 
                origin: str, 
@@ -528,10 +530,15 @@ def find_trams(tram_schedule_df: pd.DataFrame,
     arr_trams = tram_schedule_df[tram_schedule_df[destination] < arr_time][tram_schedule_df["Direction"] == direction]
     dest_trams = tram_schedule_df[tram_schedule_df[origin] > dep_time][tram_schedule_df["Direction"] == direction]
     
-    possible_trams = pd.merge(arr_trams.reset_index(), dest_trams.reset_index()).set_index("ID")
+    if arr_trams.empty:
+        possible_trams = dest_trams
+    elif dest_trams.empty:
+        possible_trams = arr_trams
+    else:
+        possible_trams = pd.merge(arr_trams.reset_index(), dest_trams.reset_index()).set_index("ID")
     return possible_trams
 
-def tram_choice(possible_trams: pd.DataFrame) -> dict:
+def tram_choice(possible_trams: pd.DataFrame) -> dict[str, float]:
     index = possible_trams.sort_index().index[-1]
     fraction = 1.0
 
@@ -541,16 +548,7 @@ def tram_choice(possible_trams: pd.DataFrame) -> dict:
     }
     return result
 
-def read_timetable(tram_schedule: pd.DataFrame, odt: pd.DataFrame, groups: pd.DataFrame):
-    tram_schedule_busyness = tram_schedule
-    tram_schedule_busyness.insert(7,column="Berlageweg-Schoemakerstraat Pax", value=None)
-    tram_schedule_busyness.insert(6,column="Mekelpark-Berlageweg Pax", value=None)
-    tram_schedule_busyness.insert(5,column="Aula-Mekelpark Pax", value=None)
-    tram_schedule_busyness.insert(4,column="Julianalaan-Aula Pax", value=None)
-    tram_schedule_busyness.insert(3,column="Zuidpoort-Julianalaan Pax", value=None)
-    tram_schedule_busyness.insert(2,column="Station-Zuidpoort Pax", value=None)
-    tram_schedule_busyness.set_index("ID")
-
+def read_timetable(tram_schedule_busyness: pd.DataFrame, odt: pd.DataFrame, groups: pd.DataFrame):
     # Iterate over each row in the timetable, adding values to the occupancy each time
     for i, row in odt.iterrows():
         # Find origin and destination and couple this to the tramstop
@@ -580,14 +578,14 @@ def read_timetable(tram_schedule: pd.DataFrame, odt: pd.DataFrame, groups: pd.Da
         # Now we have a dataframe with which trams are taken, and how much of the group takes a certain tram
         # We need to know how many people of the group take a tram in general (assumption currently) 
         #   and assign the legs with this amount of people
-        no_people = groups["Amount"].iloc[group]
+        no_people = groups["Amount"].loc[group]
         busyness_data = []
         for tram in tram_frac_dict:
             row = [tram,0,0,0,0,0,0]
             if direction == "south":
-                row[stop_number_origin+1:stop_number_dest+2] = no_people * tram_frac_dict[tram]
+                row[stop_number_origin+1:stop_number_dest+1] = [no_people * tram_frac_dict[tram]] * (stop_number_dest-stop_number_origin)
             elif direction == "north":
-                row[stop_number_dest+1:stop_number_origin+2] = no_people * tram_frac_dict[tram]
+                row[stop_number_dest+1:stop_number_origin+1] = [no_people * tram_frac_dict[tram]] * (stop_number_origin-stop_number_dest)
             busyness_data.append(row)
         
         # Then we can add this to the general schedule.
@@ -596,10 +594,23 @@ def read_timetable(tram_schedule: pd.DataFrame, odt: pd.DataFrame, groups: pd.Da
 
         tram_schedule_busyness = add_pax(tram_schedule_busyness, busyness_df)
 
-    return
+    return tram_schedule_busyness
+
+def create_busyness_schedule(schedule: pd.DataFrame) -> pd.DataFrame:
+    tram_schedule_busyness = schedule
+    tram_schedule_busyness.insert(7,column="Berlageweg-Schoemakerstraat Pax", value=0)
+    tram_schedule_busyness.insert(6,column="Mekelpark-Berlageweg Pax", value=0)
+    tram_schedule_busyness.insert(5,column="Aula-Mekelpark Pax", value=0)
+    tram_schedule_busyness.insert(4,column="Julianalaan-Aula Pax", value=0)
+    tram_schedule_busyness.insert(3,column="Zuidpoort-Julianalaan Pax", value=0)
+    tram_schedule_busyness.insert(2,column="Station-Zuidpoort Pax", value=0)
+    return tram_schedule_busyness
 
 if __name__ == "__main__":
     ## Test the code here! but remove before committing to main
     debug = True
     if debug:
         print("Hello World")
+        tsb = create_busyness_schedule(pd.read_pickle("code/files/tram_timetable_test_indexed.pkl"))
+        print(tsb.head())
+        read_timetable(tsb, ODT_DF, group_df).to_clipboard()
