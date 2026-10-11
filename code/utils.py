@@ -548,7 +548,7 @@ def read_timetable(tram_schedule_busyness: pd.DataFrame, odt: pd.DataFrame, grou
         pd.DataFrame: updated version of tram_schedule_busyness
     """
     # Iterate over each row in the timetable, adding values to the occupancy each time
-    for i, row in odt.iterrows():
+    for _, row in odt.iterrows():
         # Find origin and destination and couple this to the tramstop
         origin_tramstop, destination_tramstop = od_dict[row["Origin"]], od_dict[row["Destination"]]
         # Also read departure time, arrival time and the relevant group
