@@ -9,10 +9,12 @@ Other conventions:
 """
 
 # IMPORTS
-import numpy as np
+# import numpy as np
 import pandas as pd
 from datetime import datetime, timedelta, time, date
 import re
+import numpy as np
+from tqdm import tqdm
 
 # ---------------------------------------------------------------- timetable
 SUBJECT_ABBREVIATIONS = {
@@ -413,11 +415,283 @@ def generate_ODT_pairs(input_df:pd.DataFrame) -> pd.DataFrame:
 def function_name_dani():
     return
 
-def timetable_final():  # Simonas: renamed function since overlaps with Frank's code
-    return
+class TramScheduleBuilder():
+    """
+    Object of tram schedule. One object per tram/direction.
+    """
+    def __init__(self, id: str, direction: str, departure_time: datetime):
+        self.dept = departure_time
+        self.id = id
+
+        # Direction is passed from what's read in the csv. 
+        # Appends the departure time at the starting station with timedelta as read from HTM schedule (accessed on 06-10)
+        if direction.lower() == "south":
+            self.direction = "south"
+            self.station = self.dept + timedelta(minutes = 0)
+            self.zuidpoort = self.dept + timedelta(minutes = 3)
+            self.julianalaan = self.dept + timedelta(minutes = 5)
+            self.aula = self.dept + timedelta(minutes = 7)
+            self.mekelpark = self.dept + timedelta(minutes = 8)
+            self.berlageweg = self.dept + timedelta(minutes = 10)
+            self.schoemakerstraat = self.dept + timedelta(minutes = 11)
+        else:
+            self.direction = "north"
+            self.schoemakerstraat = self.dept + timedelta(minutes = 0)
+            self.berlageweg = self.dept + timedelta(minutes = 1)
+            self.mekelpark = self.dept + timedelta(minutes = 3)
+            self.aula = self.dept + timedelta(minutes = 4)
+            self.julianalaan = self.dept + timedelta(minutes = 6)
+            self.zuidpoort = self.dept + timedelta(minutes = 8)
+            self.station = self.dept + timedelta(minutes = 11)
+
+    def get_timetable_row(self) -> pd.Series:
+        """gets initialised values and puts them neatly into a pandas.Series object, to be passed into the schedule dataframe
+
+        Returns:
+            pd.Series: _description_
+        """
+        row = pd.Series([self.id,
+            self.direction,
+            self.station, 
+            self.zuidpoort, 
+            self.julianalaan, 
+            self.aula, 
+            self.mekelpark, 
+            self.berlageweg, 
+            self.schoemakerstraat])
+        return row
+
+    
+def create_tram_timetable(dienstregeling_path: str) -> pd.DataFrame:
+    """ Takes a file with information about departure times at either Station or Zuidpoort and converts 
+    this into a dataframe with departure times at each in-between station.
+
+    Args:
+        dienstregeling_path (str): string of the path where the dienstregeling is located
+
+    Returns:
+        pd.DataFrame: schedule with columns ID and one for every tram stop between Station and Schoemakerstraat, 
+        filled in with departure times at that slot.
+    """
+    # Create the dataframe from the csv
+    starttimes_df = pd.read_csv(dienstregeling_path)
+    
+    # Initialise an empty dataframe with correct column names
+    tram_schedule_df = pd.DataFrame(data=None, columns=["ID",
+                                                   "Direction",
+                                                   "Station",
+                                                   "Zuidpoort",
+                                                   "Julianalaan",
+                                                   "Aula",
+                                                   "Mekelpark",
+                                                   "Berlageweg",
+                                                   "Schoemakerstraat"])
+
+    # iterate over the rows in the dienstregeling.csv file
+    for i, tram in starttimes_df.iterrows():
+        start_time = datetime(tram["year"],
+                                 tram["month"],
+                                 tram["day"],
+                                 tram["hour"],
+                                 tram["minute"])
+        schedule = TramScheduleBuilder(tram['id'],
+                                       tram['direction'],
+                                       start_time)
+        # print(schedule.get_timetable_row())
+        tram_schedule_df.loc[i] = schedule.get_timetable_row().values
+    return tram_schedule_df
+
+
+""" 
+How will this work?
+Input: any ODT pair.
+Step 1: From OD pair, assume embarkation / disembarkation at certain station. (import dict or file)
+Step 2: from time, assume embarkation / disembarkation at certain place in timetable 
+        (HOW? maybe a percentage that arrives 1 tram after, 1 tram before, 2 trams before).
+Step 3: Logic that gets this data (what form?) and the tram schedule and appends busyness at tram at each station between O and D.
+"""
+
+# The code below is placeholder for what Twan will generate!
+ODT_DF = pd.DataFrame([[0,8,None,datetime(2026,11,9,8,45),"group1"],
+                       [36,0,datetime(2026,11,9,10,30),None,"group2"],
+                       [0,64,None,datetime(2026,11,9,8,45),"group3"],
+                       [8,36,datetime(2026,11,9,8,30),datetime(2026,11,9,8,45),"group1"]], columns=["Origin (O)", "Destination (D)","Departuretime (Ot)", "Arrivaltime (Dt)", "Studentgroup (Sg)"])
+
+GROUP_DF = pd.DataFrame([["group1", 60],["group2", 5], ["group3", 20], ["group4",2]], columns=["Group", "Amount"])
+group_df = GROUP_DF.set_index("Group")
+# -----------------------------------------------------------------------------------
+
+leg_dict = {
+    "Station": "Station-Zuidpoort Pax",
+    "Zuidpoort": "Zuidpoort-Julianalaan Pax",
+    "Julianalaan": "Julianalaan-Aula Pax",
+    "Aula": "Aula-Mekelpark Pax",
+    "Mekelpark": "Mekelpark-Berlageweg Pax",
+    "Berlageweg": "Berlageweg-Schoemakerstraat Pax"
+}
+
+leg_dict_idx = {key: i for i, key in enumerate(leg_dict)}
+
+od_dict = {
+    # BUILDING: "Tramstop",
+    0: "Station",
+    8: "Julianalaan",
+    36: "Mekelpark",
+    32: "Aula",
+    64: "Berlageweg"
+}
+
+
+def add_pax(schedule: pd.DataFrame, pax_number: pd.DataFrame) -> pd.DataFrame:
+    """Adds the passengers per tram due to a certain student set to the busyness schedule
+
+    Args:
+        schedule (pd.DataFrame): _description_
+        pax_number (pd.DataFrame): _description_
+
+    Returns:
+        pd.DataFrame: _description_
+    """
+    tram_id = pax_number["Tram Index"]
+    for leg in leg_dict:
+        schedule.loc[tram_id, leg_dict[leg]] += pax_number[leg_dict[leg]].values
+
+    return schedule
+
+def find_trams(tram_schedule_df: pd.DataFrame, 
+               origin: str, 
+               dep_time: datetime, 
+               destination: str, 
+               arr_time: datetime, 
+               direction: str) -> pd.DataFrame: 
+    """Looks in the tram schedule to find all trams that are possible between two stops in a certain timeframe
+
+    Args:
+        tram_schedule_df (pd.DataFrame): _description_
+        origin (str): _description_
+        dep_time (datetime): _description_
+        destination (str): _description_
+        arr_time (datetime): _description_
+        direction (str): _description_
+
+    Returns:
+        pd.DataFrame: the rows of the tram schedule that are possible
+    """
+    arr_trams = tram_schedule_df[(tram_schedule_df[destination] < arr_time) * (tram_schedule_df["Direction"] == direction)]
+    dest_trams = tram_schedule_df[(tram_schedule_df[origin] > dep_time) * (tram_schedule_df["Direction"] == direction)]
+    
+    if arr_trams.empty:
+        possible_trams = dest_trams
+    elif dest_trams.empty:
+        possible_trams = arr_trams
+    else:
+        possible_trams = pd.merge(arr_trams.reset_index(), dest_trams.reset_index()).set_index("ID")
+    return possible_trams
+
+def tram_choice(possible_trams: pd.DataFrame) -> dict[str, float]:
+    """Placeholder for choice behaviour modeling, currently takes latest available tram
+
+    Args:
+        possible_trams (pd.DataFrame): dataframe with all trams that a student group can take between destinations that fits within the timeframe.
+
+    Returns:
+        dict[str, float]:
+    """
+    # ToDo: Add logic that determines which trams are taken. Right now it just takes the latest available (should also be the first available if it is departing)
+    index = possible_trams.sort_index().index[-1]
+    fraction = 1.0
+
+    # ToDo: Still need to think about how to go about iterating this if theres multiple choices
+    result = {
+        index: fraction
+    }
+    return result
+
+def read_timetable(tram_schedule_busyness: pd.DataFrame, odt: pd.DataFrame, groups: pd.DataFrame) -> pd.DataFrame:
+    """Main logic. Iterates over rows in odt and per row adds no. of passengers (dependent on groups) to tram_schedule_busyness
+
+    Args:
+        tram_schedule_busyness (pd.DataFrame): (empty) version of the timetables, with columns added where the amount of passengers is stored
+        odt (pd.DataFrame): schedule of the students
+        groups (pd.DataFrame): description of student groups: how many people in the group take the tram
+
+    Returns:
+        pd.DataFrame: updated version of tram_schedule_busyness
+    """
+    # Iterate over each row in the timetable, adding values to the occupancy each time
+    for _, row in tqdm(odt.iterrows(), total = odt.shape[0]):
+        # Find origin and destination and couple this to the tramstop
+        try:
+            origin_tramstop, destination_tramstop = od_dict[int(row["Origin (O)"])], od_dict[int(row["Destination (D)"])]
+        except KeyError:
+            # print(f"Building {row["Origin (O)"]} not yet in od_dict")
+            continue
+        # Also read departure time, arrival time and the relevant group
+        departure_time, arrival_time = row["Departuretime (Ot)"], row["Arrivaltime (Dt)"]
+        group = row["Studentgroup (Sg)"]
+
+        stop_number_origin = leg_dict_idx.get(origin_tramstop)
+        stop_number_dest = leg_dict_idx.get(destination_tramstop)
+        
+        # Finda which direction we need to search for
+        direction = "south" if stop_number_origin < stop_number_dest else "north"
+        
+        # Find all eligible trams for the origin_tramstop and then for the destination_tramstop
+        possible_trams = find_trams(pd.read_pickle("code/files/tram_timetable_test_indexed.pkl"),
+                                    origin_tramstop,
+                                    departure_time,
+                                    destination_tramstop,
+                                    arrival_time,
+                                    direction)
+
+        # Choice behaviour: which tram do people take? This results in a dictionary 
+        #   with all tram indices and the fraction of people from the current group taking it
+        tram_frac_dict = tram_choice(possible_trams)
+
+        # Now we have a dataframe with which trams are taken, and how much of the group takes a certain tram
+        # We need to know how many people of the group take a tram in general (assumption currently) 
+        #   and assign the legs with this amount of people
+        no_people = 1 #groups["Amount"].loc[group] ##Placeholder
+        busyness_data = []
+        for tram in tram_frac_dict:
+            row = [tram,0,0,0,0,0,0]
+            if direction == "south":
+                row[stop_number_origin+1:stop_number_dest+1] = [no_people * tram_frac_dict[tram]] * (stop_number_dest-stop_number_origin)
+            elif direction == "north":
+                row[stop_number_dest+1:stop_number_origin+1] = [no_people * tram_frac_dict[tram]] * (stop_number_origin-stop_number_dest)
+            busyness_data.append(row)
+        busyness_df = pd.DataFrame(busyness_data, columns=["Tram Index",
+                                                           "Station-Zuidpoort Pax",
+                                                           "Zuidpoort-Julianalaan Pax", 
+                                                           "Julianalaan-Aula Pax",
+                                                           "Aula-Mekelpark Pax",
+                                                           "Mekelpark-Berlageweg Pax",
+                                                           "Berlageweg-Schoemakerstraat Pax"])
+        # Then we can add this to the general schedule.
+        tram_schedule_busyness = add_pax(tram_schedule_busyness, busyness_df)
+
+    return tram_schedule_busyness
+
+def create_busyness_schedule(schedule: pd.DataFrame) -> pd.DataFrame:
+    """Inserts 0-columns for storage of the passengers
+
+    Args:
+        schedule (pd.DataFrame): blank tram schedule
+
+    Returns:
+        pd.DataFrame: tram schedule with a column added for pax per leg
+    """
+    tram_schedule_busyness = schedule
+    tram_schedule_busyness.insert(7,column="Berlageweg-Schoemakerstraat Pax", value=0)
+    tram_schedule_busyness.insert(6,column="Mekelpark-Berlageweg Pax", value=0)
+    tram_schedule_busyness.insert(5,column="Aula-Mekelpark Pax", value=0)
+    tram_schedule_busyness.insert(4,column="Julianalaan-Aula Pax", value=0)
+    tram_schedule_busyness.insert(3,column="Zuidpoort-Julianalaan Pax", value=0)
+    tram_schedule_busyness.insert(2,column="Station-Zuidpoort Pax", value=0)
+    return tram_schedule_busyness
 
 if __name__ == "__main__":
-    ## Test the code here! but remove afterwards
+    ## Test the code here! but remove before committing to main
     debug = True
 
     # DataFrame of how certain exceptional event types should be adapted in the timetable (unit: minutes)
@@ -437,7 +711,7 @@ if __name__ == "__main__":
 
 
     # Frank
-    df_filtered = timetable("code/Timetable_data_Sem1.csv")
+    df_filtered = timetable("code/files/Timetable_data_Sem1.csv")
     #df_filtered.to_csv("testing_mod1.csv")
 
     # Simonas
@@ -448,3 +722,7 @@ if __name__ == "__main__":
     # Laad de pickle file in
     ODT_pairs = generate_ODT_pairs(student_timetables_df)
     print(ODT_pairs)
+
+    tbs = create_busyness_schedule(pd.read_pickle("code/files/tram_timetable_test_indexed.pkl"))
+    tbs = read_timetable(tbs,ODT_pairs, group_df)
+    tbs.to_clipboard()
