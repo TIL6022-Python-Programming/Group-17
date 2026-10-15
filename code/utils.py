@@ -450,7 +450,7 @@ class TramScheduleBuilder():
         Returns:
             pd.Series: _description_
         """
-        row = pd.Series([self.id,
+        row = [self.id,
             self.direction,
             self.station, 
             self.zuidpoort, 
@@ -458,8 +458,53 @@ class TramScheduleBuilder():
             self.aula, 
             self.mekelpark, 
             self.berlageweg, 
-            self.schoemakerstraat])
+            self.schoemakerstraat]
         return row
+
+def create_tt_from_daily(daily_dienstregeling_path: str, start_day: datetime, end_day: datetime) -> pd.DataFrame:
+    """ Takes a file with information about departure times at either Station or Zuidpoort and converts 
+    this into a dataframe with departure times at each in-between station.
+
+    Args:
+        dienstregeling_path (str): string of the path where the dienstregeling is located
+
+    Returns:
+        pd.DataFrame: schedule with columns ID and one for every tram stop between Station and Schoemakerstraat, 
+        filled in with departure times at that slot.
+    """
+    # Create the dataframe from the csv
+    starttimes_df = pd.read_csv(daily_dienstregeling_path)
+    
+    # Initialise an empty dataframe with correct column names
+
+    date_range = (start_day + timedelta(x) for x in range((end_day-start_day).days))
+
+    rows = []
+    for schedule_date in tqdm(date_range):
+        if schedule_date.weekday() < 5: ## Only count monday-friday
+            # iterate over the rows in the dienstregeling.csv file
+            for i, tram in starttimes_df.iterrows():
+                id = schedule_date.strftime("%Y%m%d")+ str(tram['tram_number'])
+                start_time = datetime(schedule_date.year,
+                                        schedule_date.month,
+                                        schedule_date.day,
+                                        tram["hour"],
+                                        tram["minute"])
+                schedule = TramScheduleBuilder(id,
+                                            tram['direction'],
+                                            start_time)
+                # print(schedule.get_timetable_row())
+                rows.append(schedule.get_timetable_row())
+    tram_schedule_df = pd.DataFrame(data=rows, columns=["ID",
+                                                "Direction",
+                                                "Station",
+                                                "Zuidpoort",
+                                                "Julianalaan",
+                                                "Aula",
+                                                "Mekelpark",
+                                                "Berlageweg",
+                                                "Schoemakerstraat"])
+    return tram_schedule_df
 
     
 def create_tram_timetable(dienstregeling_path: str) -> pd.DataFrame:
@@ -598,16 +643,19 @@ def tram_choice(possible_trams: pd.DataFrame) -> dict[str, float]:
         dict[str, float]:
     """
     # ToDo: Add logic that determines which trams are taken. Right now it just takes the latest available (should also be the first available if it is departing)
-    index = possible_trams.sort_index().index[-1]
-    fraction = 1.0
+    if possible_trams.empty:
+        return {"20261109S01": 0} ## ToDo: very butch solution to no trams possible. Fix in choice logic
+    else:
+        index = possible_trams.sort_index().index[-1]
+        fraction = 1.0
 
-    # ToDo: Still need to think about how to go about iterating this if theres multiple choices
-    result = {
-        index: fraction
-    }
+        # ToDo: Still need to think about how to go about iterating this if theres multiple choices
+        result = {
+            index: fraction
+        }
     return result
 
-def read_timetable(tram_schedule_busyness: pd.DataFrame, odt: pd.DataFrame, groups: pd.DataFrame) -> pd.DataFrame:
+def read_timetable(tram_schedule: pd.DataFrame, odt: pd.DataFrame, groups: pd.DataFrame) -> pd.DataFrame:
     """Main logic. Iterates over rows in odt and per row adds no. of passengers (dependent on groups) to tram_schedule_busyness
 
     Args:
@@ -618,6 +666,8 @@ def read_timetable(tram_schedule_busyness: pd.DataFrame, odt: pd.DataFrame, grou
     Returns:
         pd.DataFrame: updated version of tram_schedule_busyness
     """
+    tram_schedule_busyness = create_busyness_schedule(tram_schedule)
+
     # Iterate over each row in the timetable, adding values to the occupancy each time
     for _, row in tqdm(odt.iterrows(), total = odt.shape[0]):
         # Find origin and destination and couple this to the tramstop
@@ -637,13 +687,12 @@ def read_timetable(tram_schedule_busyness: pd.DataFrame, odt: pd.DataFrame, grou
         direction = "south" if stop_number_origin < stop_number_dest else "north"
         
         # Find all eligible trams for the origin_tramstop and then for the destination_tramstop
-        possible_trams = find_trams(pd.read_pickle("code/files/tram_timetable_test_indexed.pkl"),
+        possible_trams = find_trams(tram_schedule,
                                     origin_tramstop,
                                     departure_time,
                                     destination_tramstop,
                                     arrival_time,
                                     direction)
-
         # Choice behaviour: which tram do people take? This results in a dictionary 
         #   with all tram indices and the fraction of people from the current group taking it
         tram_frac_dict = tram_choice(possible_trams)
@@ -692,6 +741,7 @@ def create_busyness_schedule(schedule: pd.DataFrame) -> pd.DataFrame:
 
 if __name__ == "__main__":
     ## Test the code here! but remove before committing to main
+    # create_tt_from_daily("code/files/daily_dienstregeling.csv", datetime(2026,11,9), datetime(2027,1,29)).to_pickle("code/files/tram_q2_schedule.pkl")
     debug = True
 
     # DataFrame of how certain exceptional event types should be adapted in the timetable (unit: minutes)
@@ -720,9 +770,11 @@ if __name__ == "__main__":
     #student_timetables_df.at[test_date, "schedule"].to_csv("testing_mod1and2_"+str(test_date)+".csv")
 
     # Laad de pickle file in
-    ODT_pairs = generate_ODT_pairs(student_timetables_df)
-    print(ODT_pairs)
+    # ODT_pairs = generate_ODT_pairs(student_timetables_df)
+    # ODT_pairs.to_pickle("code/files/ODT_pairs.pkl")
 
-    tbs = create_busyness_schedule(pd.read_pickle("code/files/tram_timetable_test_indexed.pkl"))
-    tbs = read_timetable(tbs,ODT_pairs, group_df)
-    tbs.to_clipboard()
+    ODT_pairs = pd.read_pickle("code/files/ODT_pairs.pkl")
+
+    # tbs = create_busyness_schedule(tq22)
+    tbs = read_timetable(pd.read_pickle("code/files/tram_q2_schedule_indexed.pkl"),ODT_pairs, group_df)
+    tbs.to_csv("code/files/tram_q2_occupancy_initial_results.pkl")
