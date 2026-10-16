@@ -340,6 +340,54 @@ def create_daily_timetables(df:pd.DataFrame, time_exceptions_df:pd.DataFrame) ->
     return schedule_df
 
 
+def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.DataFrame:
+    
+    # 1: Init. output
+    # 2: Loop through sg_names
+    # 2.1: Add number of students in group
+    # 2.2: Add any specific demographics (e.g., % international students, base building)
+    # 2.3: Calculate number of potential tram users
+    
+    sg_populated = pd.DataFrame(index=sg_names, columns=["Amount", "Amount_international", "Base"])   # Initialise output
+
+    # The data available online, not yet on actual student group level
+    study_data_df = pd.read_csv(study_data_path, skiprows=4)
+    study_data_df.set_index("study", inplace=True)
+
+    # Loop through all existing student groups
+    for sg_name in sg_names: 
+        sg_name_nogroup = re.split("-[gG]r\d", sg_name)[0]  # Leaves anything up to (...)-Y#
+        sg_name_study = re.split("-[Y]\d", sg_name_nogroup)[0]  # Leaves only (faculty) and study
+
+        # Count how many groups are part of the same year 
+        # AE-Y1-Gr1 should be counted, but not AE-Y1 as that's the umbrella (thereby checking for "-" after Y\d)
+        sg_groups_count = len([sg for sg in sg_names if sg_name_nogroup in sg and re.search("Y\d-", sg)])   
+        
+        for i, study in study_data_df.index:  # Loop through the studies in the student data
+
+            data_row = study_data_df.loc[study]
+
+            if sg_name_study == study:  # If the group's study matches one of the ones in the study data
+
+                # If 1st year, use that data as amount of students, otherwise calculate number of students
+                result_count = data_row["count_y1"]
+                if sg_name_nogroup[-2:] != "Y1":
+                    # Assumption: #studs-in-Y2+ equals #total minus #studs-in-Y1, all over #years-in-the-programme
+                    result_count = (data_row["count_tot"] - data_row["count_y1"]) / (data_row["years"]-1)
+
+                # If the student group is a GROUP (so there is something after Y#):
+                # Assumption: Then equally divide the amount of students in that year equally over the groups
+                if re.search("Y\d-", sg_name):
+                    result_count //= sg_groups_count
+
+                sg_populated.at[sg_name, "Amount"] = result_count
+                sg_populated.at[sg_name, "Amount_international"] = int(result_count * data_row["frac_intl"])
+                sg_populated.at[sg_name, "Base"] = str(data_row["base"])
+                break
+    
+    return sg_populated
+
+
 def generate_ODT_pairs(input_df:pd.DataFrame) -> pd.DataFrame:
 
     trips = []
@@ -718,11 +766,14 @@ if __name__ == "__main__":
     student_timetables_df = create_daily_timetables(df_filtered, time_exceptions_df)
     #test_date = date(2027, 1, 25)
     #student_timetables_df.at[test_date, "schedule"].to_csv("testing_mod1and2_"+str(test_date)+".csv")
+    student_groups_names = student_timetables_df.iat[0,0].columns
+    student_groups_df = populate_student_groups("code/files/student_data.csv", student_groups_names)
 
+    """
     # Laad de pickle file in
     ODT_pairs = generate_ODT_pairs(student_timetables_df)
     print(ODT_pairs)
 
     tbs = create_busyness_schedule(pd.read_pickle("code/files/tram_timetable_test_indexed.pkl"))
     tbs = read_timetable(tbs,ODT_pairs, group_df)
-    tbs.to_clipboard()
+    tbs.to_clipboard()"""
