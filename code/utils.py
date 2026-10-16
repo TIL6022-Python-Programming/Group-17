@@ -351,7 +351,7 @@ def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.Da
     sg_populated = pd.DataFrame(index=sg_names, columns=["Amount", "Amount_international", "Base"])   # Initialise output
 
     # The data available online, not yet on actual student group level
-    study_data_df = pd.read_csv(study_data_path, skiprows=5)
+    study_data_df = pd.read_csv(study_data_path, skiprows=6)
     study_data_df.set_index("study", inplace=True)
 
     # Loop through all existing student groups
