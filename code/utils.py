@@ -351,39 +351,66 @@ def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.Da
     sg_populated = pd.DataFrame(index=sg_names, columns=["Amount", "Amount_international", "Base"])   # Initialise output
 
     # The data available online, not yet on actual student group level
-    study_data_df = pd.read_csv(study_data_path, skiprows=4)
+    study_data_df = pd.read_csv(study_data_path, skiprows=5)
     study_data_df.set_index("study", inplace=True)
 
     # Loop through all existing student groups
     for sg_name in sg_names: 
-        sg_name_nogroup = re.split("-[gG]r\d", sg_name)[0]  # Leaves anything up to (...)-Y#
-        sg_name_study = re.split("-[Y]\d", sg_name_nogroup)[0]  # Leaves only (faculty) and study
+        sg_name_nogroup = re.split(r"-Gr[A-Z]*\d*", sg_name)[0]  # Leaves anything up to (...)-Y#
+        sg_name_study = re.split(r"-[Y]\d", sg_name_nogroup)[0]  # Leaves only (faculty) and study
+
+        # Exceptions: mis-named studies and groups
+        match sg_name_study:
+            case "ME-KT": sg_name_study = "KT"
+            case "CEG-CIE": sg_name_study = "CEG-CE"
+            case "TN": sg_name_study = "AS-TN"
+        # TODO: there is currently a MSc group called "AS-NB" which is being read as a BSc group!
 
         # Count how many groups are part of the same year 
         # AE-Y1-Gr1 should be counted, but not AE-Y1 as that's the umbrella (thereby checking for "-" after Y\d)
-        sg_groups_count = len([sg for sg in sg_names if sg_name_nogroup in sg and re.search("Y\d-", sg)])   
+        sg_groups_count = len([sg for sg in sg_names if sg_name_nogroup in sg and re.search(r"Y\d-", sg)])   
         
-        for i, study in study_data_df.index:  # Loop through the studies in the student data
-
-            data_row = study_data_df.loc[study]
-
+        for study in study_data_df.index:   # Loop through the studies in the student data
             if sg_name_study == study:  # If the group's study matches one of the ones in the study data
+                data_row = study_data_df.loc[study] # Store the row in the data for easier access
 
                 # If 1st year, use that data as amount of students, otherwise calculate number of students
                 result_count = data_row["count_y1"]
-                if sg_name_nogroup[-2:] != "Y1":
+                if sg_name_nogroup[-2:] != "Y1" and data_row["years"] > 1:  # TODO: check durations of studies. Second condit to avoid triggering on bridging studies
+                    print(sg_name_nogroup, "Y2!!!!")
                     # Assumption: #studs-in-Y2+ equals #total minus #studs-in-Y1, all over #years-in-the-programme
-                    result_count = (data_row["count_tot"] - data_row["count_y1"]) / (data_row["years"]-1)
+                    # Should OVERestimate the population of a group due to students finishing in 4+ years too
+                    if data_row["count_tot"] > 0:   # Some studies do not have this information, in that case, assume Y1=Y2=Y3
+                        print(type(data_row["count_tot"]))
+                        result_count = (data_row["count_tot"] - data_row["count_y1"]) / (data_row["years"]-1)
 
                 # If the student group is a GROUP (so there is something after Y#):
                 # Assumption: Then equally divide the amount of students in that year equally over the groups
-                if re.search("Y\d-", sg_name):
+                if re.search(r"Y\d-", sg_name):
+                    print("gr", sg_groups_count)
                     result_count //= sg_groups_count
 
-                sg_populated.at[sg_name, "Amount"] = result_count
-                sg_populated.at[sg_name, "Amount_international"] = int(result_count * data_row["frac_intl"])
-                sg_populated.at[sg_name, "Base"] = str(data_row["base"])
-                break
+                result_intl = result_count * data_row["frac_intl"]  # Estimate number of international students
+
+                # Bridging students inherit certain percantage of parents' values
+                if re.search(r"BRIDG-|TRANS-", sg_name):
+                    print("bridge")
+                    # Find MSc study that is the parent of the bridging/transition class
+                    # Remove the regexp match, join it back into a string, and replace any double "-"
+                    # TODO: test this, but can only be tested when MSc studies are in
+                    result_count = 1
+                    result_intl = 1
+                    """
+                    sg_parent = "".join(re.split(r"BRIDG|TRANS|HBO", sg_name)).replace("--", "-").strip("-") 
+                    result_count = study_data_df.loc[sg_parent, "count_y1"] * 0.02
+                    result_intl = result_count * study_data_df.loc[sg_parent, "frac_intl"]
+                    """
+
+                print(sg_name, " ",result_count)
+                sg_populated.at[sg_name, "Amount"] = int(result_count)
+                sg_populated.at[sg_name, "Amount_international"] = int(result_intl)
+                sg_populated.at[sg_name, "Base"] = str(data_row["base"])    # Which building are they based at
+                break   # Stop loop if one match was found TODO: check if this is error-proof
     
     return sg_populated
 
@@ -767,7 +794,8 @@ if __name__ == "__main__":
     #test_date = date(2027, 1, 25)
     #student_timetables_df.at[test_date, "schedule"].to_csv("testing_mod1and2_"+str(test_date)+".csv")
     student_groups_names = student_timetables_df.iat[0,0].columns
-    student_groups_df = populate_student_groups("code/files/student_data.csv", student_groups_names)
+    student_groups_df = populate_student_groups("code/files/study_data.csv", student_groups_names)
+    student_groups_df.to_csv("testing_popsg.csv")
 
     """
     # Laad de pickle file in
