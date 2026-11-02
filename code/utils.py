@@ -14,7 +14,7 @@ import pandas as pd
 from datetime import datetime, timedelta, time, date
 import re
 
-# ---------------------------------------------------------------- timetable
+# Simplyfying the subject names to abbreviations, further used in the student set naming convention
 SUBJECT_ABBREVIATIONS = {
     "Nanobiology": "NB",
     "Molecular Science & Technology": "MST",
@@ -26,19 +26,40 @@ SUBJECT_ABBREVIATIONS = {
     "Econometrics": "ECON",
 }
 
-YEAR_PAREN = r"\(\d{4}/\d{4}\)"
+# Extracting information and removing unnecessary parts from the student set names, to create a naming convention
+YEAR_PAREN = r"\(\d{4}/\d{4}\)"                                 # (2026/2027)
 GROUP = r"\b(?:Groep|Group|Gr)\.?[\s\-]*0*(\d+|[A-Za-z]\d*)\b"  # Gr1, Group-04, Gr. A1, group A
 GROUP_G = r"\bG0*(\d+)\b"                                      # G001
 YEAR = r"\b(?:Y|BSc)([123])\b|\bJaar\s+([123])\b"              # Y1, BSc1, Jaar 1
 
 
-# ---------------------------------------------------------------- building
 def _contains(series, text, case=False, regex=False):
+    """ Checking if a string is contained in a pandas series, with options for case sensitivity and regex
+
+    Args:
+        series (_type_): _description_
+        text (_type_): _description_
+        case (bool, optional): _description_. Defaults to False.
+        regex (bool, optional): _description_. Defaults to False.
+
+    Returns:
+        _type_: _description_
+    """
     return series.str.contains(text, case=case, na=False, regex=regex)
 
 
 def add_building(df):
-    """Add a 'Building' column (as string) from 'Location(s)', with manual corrections."""
+    """ Add a 'Building' column from 'Location(s)', with manual corrections for exceptions. 
+    The building number is extracted from the location string, which is assumed to be in the format "Location (Building)". 
+    If no building number can be extracted, the building is set to NaN. Some exceptions are handled manually, 
+    such as "Werktuigkundig Ontwerpproject" and "Domeinen markt". 
+
+    Args:
+        df (_type_): _description_
+
+    Returns:
+        _type_: _description_
+    """
     df = df.copy()
     loc, desc, note = df["Location(s)"], df["Description"], df["Note"]
 
