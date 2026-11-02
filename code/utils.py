@@ -9,8 +9,7 @@ Other conventions:
 """
 
 # IMPORTS
-# import numpy as np
-from matplotlib.pylab import Any
+from typing import Any
 import pandas as pd
 from datetime import datetime, timedelta, time, date
 import re
@@ -792,7 +791,7 @@ def create_daily_timetables(df:pd.DataFrame, time_exceptions_df:pd.DataFrame) ->
 
 
 def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.DataFrame:
-    
+    #TODO: docstring
     # 1: Init. output
     # 2: Loop through sg_names
     # 2.1: Add number of students in group
@@ -1284,7 +1283,7 @@ if __name__ == "__main__":
                        ["computer practical", 0, -15] # assumed = to lectures 
                        ]
     time_exceptions_df = pd.DataFrame(time_exceptions, columns=["type", "delta_start", "delta_end"])   
-
+    #time_exceptions_df = pd.read_csv("code/files/time_exceptions.csv", skiprows=4) #TODO test this
 
     # Frank
     df_filtered = timetable("code/files/Timetable_data_Sem1.csv")
@@ -1298,7 +1297,7 @@ if __name__ == "__main__":
     student_groups_df = populate_student_groups("code/files/study_data.csv", student_groups_names)
     student_groups_df.to_csv("testing_popsg.csv")
 
-    
+    """TODO: remove comment after testing to get Gijs' part back
     # Laad de pickle file in
     # ODT_pairs = generate_ODT_pairs(student_timetables_df)
     # ODT_pairs.to_pickle("code/files/ODT_pairs.pkl")
@@ -1307,4 +1306,4 @@ if __name__ == "__main__":
 
     # tbs = create_busyness_schedule(tq22)
     tbs = read_timetable(pd.read_pickle("code/files/tram_q2_schedule_indexed.pkl"),ODT_pairs, group_df)
-    tbs.to_csv("code/files/tram_q2_occupancy_initial_results.pkl")
+    tbs.to_csv("code/files/tram_q2_occupancy_initial_results.pkl")"""
