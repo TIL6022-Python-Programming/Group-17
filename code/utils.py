@@ -10,13 +10,14 @@ Other conventions:
 
 # IMPORTS
 # import numpy as np
+from matplotlib.pylab import Any
 import pandas as pd
 from datetime import datetime, timedelta, time, date
 import re
 import numpy as np
 from tqdm import tqdm
 
-# ---------------------------------------------------------------- timetable
+# Simplyfying the subject names to abbreviations, further used in the student set naming convention
 SUBJECT_ABBREVIATIONS = {
     "Nanobiology": "NB",
     "Molecular Science & Technology": "MST",
@@ -26,24 +27,262 @@ SUBJECT_ABBREVIATIONS = {
     "Applied Earth Sciences": "AES",
     "Civil Engineering": "CE",
     "Econometrics": "ECON",
+    "Environmental Engineering": "EE",
+    "Chemical Engineering": "ChE",          
+    "Physics for Instrumentation": "PI",
+    "Technical Medicine": "TM",
+    "Structure and Aesthetics": "SA",
+    "Infrastructure & Logistics": "Infra-Log",
+    "Software Engineering": "SE",
+    "Computer Architecture": "CA",
+    "Applied Physics": "AP",
+    "Computer Systems": "CompSys",          
+    "Cyber Security": "CybSec",
+    "Urban Heat & Economics": "UHEco",      
+    "Urban Heat & Electricity": "UHElec",
 }
 
+# Loose words that are replaced by abbreviations in the middle of a name
+WORD_ABBREVIATIONS = {
+    "landschapsarchitectuur": "Lndscharch",
+    "stadsmorfologie": "StdMorf",
+    "bioinformatics": "BI",
+    "architecture": "Arch",
+    "cultuurhistorie": "CH",
+    "networking": "Netw",
+    "algorithmics": "Algo",
+    "milieutechniek": "Mt",
+    "software": "Sw",
+    "stochastics": "Stch",
+    "convergence": "Conv",
+    "without": "excl",
+}
+MAPPED_VALUES = set(WORD_ABBREVIATIONS.values())
+
 YEAR_PAREN = r"\(\d{4}/\d{4}\)"
-GROUP = r"\b(?:Groep|Group|Gr)\.?[\s\-]*0*(\d+|[A-Za-z]\d*)\b"  # Gr1, Group-04, Gr. A1, group A
-GROUP_G = r"\bG0*(\d+)\b"                                      # G001
-YEAR = r"\b(?:Y|BSc)([123])\b|\bJaar\s+([123])\b"              # Y1, BSc1, Jaar 1
+GROUP = (r"\b(?:Groep|Group)\.?[\s\-]*0*(\d+|(?-i:[A-Z]{1,3})\d*)\b" 
+         r"|\bGr\.?[\s\-]*0*(\d+|[A-Za-z]\d*)\b")        # Gr1, Group-04, Gr. A1, group A
+GROUP_G = r"\bG0*(\d+[A-Za-z]?)(?:-(\d))?\b"              # G1 / G2a / G2a-1
+YEAR = r"\b(?:Y|BSc)([123])\b|\bJaar\s+([123])\b|\b[Yy]ear\s+([123])\b"   # Y1, BSc1, Jaar 1
+DROP_WORDS = r"\b(?:Theme|Discipline|Basisdeel|Verdiepingsdeel|Programme|Education|domein|Track)\b" # Words to drop from the middle of names
+DAYS = r"\b(ma|di|wo|do|vr)\+(ma|di|wo|do|vr)\b"          # di+vr -> DiVr
+
+REPLACEMENTS = [
+    (r"\bElectives?(?:\s+(?:courses|package))?\b", "EP"),
+    (r"\bSpeciali[sz]ation\b", "SPEC"),
+    (DAYS, lambda m: m.group(1).capitalize() + m.group(2).capitalize()),
+]
+
+DROP_YEARS = ("2025/2026",)
+
+KEEP_AS_IS = {
+    "AE-Bridge HBO",
+    "AE-Bridging HBO",
+    "TPM-Bridging HBO CoSEM",
+    "TPM-Bridging-HBO CoSEM",
+    "TPM-Bridging MOT",
+    "TPM-Bridging-MOT",
+}
+
+SEMESTER_PREFIX = "S"
+BK_SEMESTER = r"^(BK)-MSc([1-4])-(.+)$"
+BK_SEMESTER_TOKEN = r"\bS([1-4])\b"                       # BK-MSc-S1-...
+
+# Minors
+MINOR_NUM_AFTER = r"\bMinor[\s\-]+(?:[A-Z]{1,3}-)*(\d+)\b"    # Minor 145 / Minor-229 / Minor IO-MI-240
+MINOR_NUM_BEFORE = r"(?<![\w])(\d{3})(?:-\d{2})?\s+Minor\b"   # ME-MI-WB-168-25 Minor ...
+
+# Words to exclude from consideration when shortening names
+STOPWORDS = {"and", "of", "for", "the", "in", "on", "to", "from", "with", "&",
+             "track", "profile", "students"}
+MIN_WORDS = 3     # names of 2 words or less are not abbreviated, unless they are too long or contain digits
+SHORT_MAX = 12    
+
+
+# ---------------------------------------------------------------- loading
+def combine_timetables(paths: list[str]) -> pd.DataFrame:
+    """Load and combine multiple timetable CSV files.
+
+    Duplicate rows are removed, empty cells are converted to NaN,
+    datetimes are added, and the resulting DataFrame is sorted
+    chronologically.
+
+    Args:
+        paths (str): Paths to the timetable CSV files.
+
+    Returns:
+        pd.DataFrame: Combined and chronologically sorted timetable.
+    """
+    df = pd.concat(
+        (pd.read_csv(p, dtype=str, keep_default_na=False) for p in paths),
+        ignore_index=True,
+    )
+    df = df.drop_duplicates(keep="first")   # of every group of identical rows, one remains
+    df = df.replace("", np.nan)             # empty cells -> NaN
+    df = add_datetimes(df)
+    return df.sort_values(["Start Datetime", "End Datetime"], kind="stable").reset_index(drop=True)
+
+
+# ---------------------------------------------------------------- datetimes
+def add_datetimes(df: pd.DataFrame) -> pd.DataFrame:
+    """Add datetime columns to the timetable.
+
+    Args:
+        df (pd.DataFrame): Timetable containing 'Start date', 'Start time',
+            'End date' and 'End time'.
+
+    Returns:
+        pd.DataFrame: Copy of the DataFrame with 'Start Datetime'
+            and 'End Datetime' columns.
+    """
+    df = df.copy()
+    df["Start Datetime"] = pd.to_datetime(
+        df["Start date"].astype(str) + " " + df["Start time"].astype(str),
+        format="%Y-%m-%d %H:%M",
+    )
+    df["End Datetime"] = pd.to_datetime(
+        df["End date"].astype(str) + " " + df["End time"].astype(str),
+        format="%Y-%m-%d %H:%M",
+    )
+    return df
 
 
 # ---------------------------------------------------------------- building
-def _contains(series, text, case=False, regex=False):
+def _contains(series: pd.Series, text: str, case: bool = False, regex: bool = False) -> pd.Series:
     return series.str.contains(text, case=case, na=False, regex=regex)
 
 
-def add_building(df):
-    """Add a 'Building' column (as string) from 'Location(s)', with manual corrections."""
-    df = df.copy()
-    loc, desc, note = df["Location(s)"], df["Description"], df["Note"]
+def _match(df: pd.DataFrame, col: str, kind: str, arg) -> pd.Series:
+    """Boolean mask for one condition. kind: contains, contains_cs, regex, regex_cs, eq, isin, isna."""
+    s = df[col]
+    if kind == "contains":
+        return _contains(s, arg)
+    if kind == "contains_cs":
+        return _contains(s, arg, case=True)
+    if kind == "regex":
+        return _contains(s, arg, regex=True)
+    if kind == "regex_cs":
+        return _contains(s, arg, case=True, regex=True)
+    if kind == "eq":
+        return (s == arg).fillna(False).astype(bool)
+    if kind == "isin":
+        return s.isin(arg)
+    if kind == "isna":
+        return s.isna()
+    raise ValueError(f"Unknown rule kind: {kind}")
 
+
+# Each rule: (list of conditions that must ALL hold, building). Later rules override earlier ones,
+# so the ORDER of this list matters.  Condition = (column, kind, argument).
+BUILDING_RULES = [
+    # --- Location text
+    ([("Location(s)", "contains", "X-Sports Hall")], "37"),
+    ([("Location(s)", "contains_cs", "UL")], "0"),
+    ([("Location(s)", "contains_cs", "LIPS")], "0"),
+    ([("Location(s)", "contains_cs", "LUMC")], "0"),
+    ([("Location(s)", "contains_cs", "Erasmus MC")], "0"),
+    ([("Location(s)", "contains_cs", "EMC-")], "0"),
+    ([("Location(s)", "contains", "online")], "0"),
+    ([("Location(s)", "contains", "Pathe Delft-Hall")], "0"),
+
+    # --- Note / Description
+    ([("Note", "contains", "LOCATIE: Room 01-W-430")], "8"),
+    ([("Description", "eq", "Basic Laboratory Skills Course - Herkansing")], "0"),
+    ([("Note", "contains", "nmc")], "34"),
+    ([("Note", "contains", "aula")], "20"),
+    ([("Note", "contains", "rotterdam")], "0"),
+    ([("Description", "contains", "Locatie: X1")], "37"),
+    ([("Description", "eq", "Huis en verankering in het landschap")], "0"),
+    ([("Description", "eq", "Activities by Hooke")], "0"),
+    ([("Description", "eq", "PS Civiel Symposium")], "0"),
+    ([("Description", "eq", "MSc DSAIT Pub Quiz - 1st year students")], "36"),
+    ([("Description", "eq", "MSc DSAIT Karaoke Night - 1st year students")], "36"),
+    ([("Description", "contains", "Inleidend practicum 2"), ("Location(s)", "contains", "No Room")], "22"),
+    ([("Note", "contains", "Location: Drawing rooms")], "32"),
+    ([("Description", "contains", "LST en Maatschappij"), ("Location(s)", "contains", "No Room")], "0"),
+    ([("Description", "contains", "Aerospace Structures and Materials Core"), ("Note", "contains", "Lab")], "62"),
+    ([("Description", "contains", "Vorm en overdracht - Inleveren")], "8"),
+    ([("Note", "contains", "berlage")], "8"),
+    ([("Note", "contains", "Faculty of Architecture")], "8"),
+    ([("Note", "contains", "Online")], "0"),
+    ([("Note", "contains", "LUMC")], "0"),
+    ([("Note", "contains", "leiden")], "0"),
+    ([("Note", "contains", "LOCATION: VR Zone TU Delft Library")], "21"),
+    ([("Note", "contains", "DIMI-studio op de Bouwcampus")], "26"),
+    ([("Note", "contains", "Library")], "21"),
+    ([("Note", "contains", "home")], "0"),
+    ([("Note", "contains", "Louwman")], "0"),
+    ([("Note", "contains", "Location: LAMALab (BK)")], "0"),
+    ([("Note", "contains", "RoboHouse")], "41"),
+    ([("Description", "contains", "RoboHouse")], "41"),
+    ([("Note", "contains", "Stevin Lab")], "23"),
+    ([("Description", "contains", "Leiden")], "0"),
+    ([("Description", "contains", "Rotterdam")], "0"),
+    ([("Description", "contains", "Introduction programme Master Robotics")], "34"),
+    ([("Description", "contains", "Penguinlab")], "36"),
+    ([("Note", "contains", "Penguinlab")], "36"),
+    ([("Description", "regex", r"\bEMC\b|Erasmus")], "0"),
+    ([("Description", "contains", "Microbiële Biotechnologie practicum")], "58"),
+    ([("Description", "contains", "Location: SPUI")], "0"),
+    ([("Description", "contains", "Delta Infrastructure and Environment Design/Delta Futures Lab")], "8"),
+    ([("Description", "contains", "Online Master Event")], "0"),
+    ([("Description", "contains", "excursion")], "0"),
+    ([("Description", "contains", "Bouwplaats 2")], "23"),
+    ([("Description", "contains", "Semiconductor Technology Project")], "36"),
+    ([("Description", "regex", "Brussel|Haarlem|Breda|Amsterdam|Den Haag|Antwerpen|Eindhoven")], "0"),
+    ([("Description", "regex", "Stedelijk|IHC visit|Ruisdael|Locatie bezoek")], "0"),
+    ([("Description", "contains", "Bouwpub")], "8"),
+    ([("Note", "contains", "Holland PTC")], "0"),
+    ([("Note", "eq", "Extern")], "0"),
+    ([("Note", "regex_cs", "IDE Hall|IDE Mainhall")], "32"),
+    ([("Description", "contains", "Aula Foyer")], "20"),
+    ([("Note", "contains", "EEMCS commissiekamers")], "36"),
+    ([("Note", "contains", "the corridor on the third floor between the low rise and high rise buildings")], "36"),
+    ([("Note", "contains", "Snijderszaal")], "36"),
+
+    # --- Fallback by course code: only for rows that still have no building
+    ([("Course code", "isin", [
+        "AR1AI013", "AR1DC010", "AR1LA061", "AR1MBE015", "AR1MBE025", "AR1MET015", "AR1U090", "AR1U100",
+        "AR4CFA010 / AR4CFM010 / AR4CFU010", "AR4MET110", "AR4U020", "ARIT1504", "ARIT1506", "ARIT1508",
+        "ARIT1521", "BK7064", "BK7065", "BK7215", "BK7460", "BK7461", "BK7575", "BKB1GR1", "BKB1WV1",
+        "BKB3MA2", "BKB3WV4", "BKB6IOP2", "BKB6WV6"]), ("Building", "isna", None)], "8"),
+    ([("Course code", "isin", ["IDEM2102"]), ("Building", "isna", None)], "20"),
+    ([("Course code", "isin", [
+        "AESM2030", "AESM2040", "AESM5120C", "CEGM2004", "CEGM2008", "CIEM3301", "CIEM3302", "CIEM3304",
+        "CIEM4000-26 / CIEM5000 / OE44175", "CIEM4302", "CIEM4303", "CIEM4304", "CIEM5308", "CT3081-24",
+        "CT3082", "CT3104", "CT3170-25", "CT3295-25", "CT3411-16 / CT3611", "CT3510", "ECTB1121A",
+        "ECTB1131B", "ENVM101", "ENVM205", "JMAG110-26", "TBM013B"]), ("Building", "isna", None)], "23"),
+    ([("Course code", "isin", ["IOB6-1-22"]), ("Building", "isna", None)], "32"),
+    ([("Course code", "isin", ["IDEM104", "IO3881-25"]), ("Building", "isna", None)], "33"),
+    ([("Course code", "isin", ["CESE4055", "EE4670"]), ("Building", "isna", None)], "36"),
+    ([("Course code", "isin", ["AE4ASM108"]), ("Building", "isna", None)], "62"),
+    ([("Course code", "isin", ["EPA221B"]), ("Building", "isna", None)], "0"),
+    ([("Course code", "isin", ["4052FYSCK"]), ("Building", "isna", None)], "0"),
+    ([("Course code", "isin", ["ME46110"]), ("Building", "isna", None)], "34"),
+    ([("Course code", "isin", ["ARIT1509"]), ("Building", "isna", None)], "8"),
+    ([("Course code", "isin", ["LM3451", "LB2830"]), ("Building", "isna", None)], "58"),
+    ([("Course code", "isin", ["TBM026A"]), ("Building", "isna", None)], "39"),
+    ([("Course code", "isin", ["BK7932", "AESB3110", "CIETIL6223"]), ("Building", "isna", None)], "23"),
+    ([("Course code", "isin", ["SL3462"]), ("Building", "isna", None)], "22"),
+]
+
+
+def add_building(df: pd.DataFrame) -> pd.DataFrame:
+    """Add a Building column based on locations and manual correction rules.
+
+    Building numbers are extracted from the location information first.
+    Additional rules are applied to correct or assign missing buildings.
+
+    Args:
+        df (pd.DataFrame): Timetable containing location and description data.
+
+    Returns:
+        pd.DataFrame: Copy of the timetable with an additional Building column.
+    """
+    df = df.copy()
+    loc, desc = df["Location(s)"], df["Description"]
+
+    # Building number straight from the location, e.g. "Hall A (34)" -> "34"
     df["Building"] = (
         pd.to_numeric(loc.str.extract(r"\((\d+)")[0], errors="coerce")
         .astype("Int64")
@@ -59,149 +298,361 @@ def add_building(df):
 
     mask = desc.eq("Domeinen markt")
     df.loc[mask, "Building"] = "20"
+    df.loc[df["Location(s)"].eq("labs RID (TUD)"), "Building"] = "50"
     df.loc[mask, "Location(s)"] = "Domeinen markt (20)"
 
-    # Location text -> building (later rules override earlier ones)
-    loc = df["Location(s)"]
-    df.loc[_contains(loc, "X-Sports Hall"), "Building"] = "37"
-    for text in ["UL", "LIPS", "LUMC", "Erasmus MC", "EMC-"]:
-        df.loc[_contains(loc, text, case=True), "Building"] = "0"
-    df.loc[_contains(loc, "online"), "Building"] = "0"
-
-    df.loc[desc.eq("Basic Laboratory Skills Course - Herkansing"), "Building"] = "0"
-
-    # Note -> building
-    df.loc[_contains(note, "nmc"), "Building"] = "34"
-    df.loc[_contains(note, "aula"), "Building"] = "20"
-    df.loc[_contains(note, "rotterdam"), "Building"] = "0"
-
-    # Description -> building
-    df.loc[_contains(desc, "Locatie: X1"), "Building"] = "37"
-    for title in [
-        "Huis en verankering in het landschap",
-        "Activities by Hooke",
-        "PS Civiel Symposium",
-    ]:
-        df.loc[desc.eq(title), "Building"] = "0"
-
-    no_room = _contains(df["Location(s)"], "No Room")
-    df.loc[_contains(desc, "Inleidend practicum 2") & no_room, "Building"] = "22"
-    df.loc[_contains(desc, "LST en Maatschappij") & no_room, "Building"] = "0"
-    df.loc[_contains(desc, "Vorm en overdracht - Inleveren"), "Building"] = "8"
+    # Manual rules, in order (later rules override earlier ones)
+    for conditions, building in BUILDING_RULES:
+        rule_mask = pd.Series(True, index=df.index)
+        for col, kind, arg in conditions:
+            rule_mask &= _match(df, col, kind, arg)
+        df.loc[rule_mask, "Building"] = building
 
     return df
 
-
-# ---------------------------------------------------------------- datetimes
-def add_datetimes(df):
-    """Add 'Start Datetime' and 'End Datetime' columns."""
-    df = df.copy()
-    df["Start Datetime"] = pd.to_datetime(
-        df["Start date"].astype(str) + " " + df["Start time"].astype(str),
-        format="%Y-%m-%d %H:%M",
-    )
-    df["End Datetime"] = pd.to_datetime(
-        df["End date"].astype(str) + " " + df["End time"].astype(str),
-        format="%Y-%m-%d %H:%M",
-    )
-    return df
 
 # ---------------------------------------------------------------- student sets
-def _tokens(text):
+def _tokens(text: str) -> str:
+    """Replace consecutive whitespace and hyphens with a single space."""
     return re.sub(r"[\s\-]+", " ", text).strip()
 
 
-def _origin(part):
-    """Origin programme in a transition programme: drop BSc/programme, abbreviate."""
+def _year(text: str) -> str | None:
+    """Extract the study year and return it in Y1/Y2/Y3 format.
+
+    Args:
+        text (str): Student set name.
+
+    Returns:
+        str | None: Extracted study year, or None if no year is found.
+    """
+    m = re.search(YEAR, text)
+    return f"Y{next(g for g in m.groups() if g)}" if m else None
+
+
+def _initial(word: str) -> str:
+    """Return the first alphanumeric character of a word in uppercase."""
+    m = re.search(r"[A-Za-z0-9]", word)
+    return m.group(0).upper() if m else ""
+
+
+def _is_acronym(word: str) -> bool:
+    """Check whether a word contains at least two uppercase characters."""
+    return sum(c.isupper() for c in word) >= 2
+
+
+def abbreviate_phrase(text: str, force: bool = False) -> str:
+    """Abbreviate a programme or subject name according to the naming convention.
+
+    Known abbreviations are preserved, stopwords are removed and longer
+    names are converted to initials.
+
+    Args:
+        text (str): Original programme or subject name.
+        force (bool): If True, abbreviate regardless of the minimum word count.
+
+    Returns:
+        str: Abbreviated name.
+    """
+    # Known names from SUBJECT_ABBREVIATIONS are also replaced inside a longer name
+    for phrase in sorted(SUBJECT_ABBREVIATIONS, key=len, reverse=True):
+        text = re.sub(rf"\b{re.escape(phrase)}\b", SUBJECT_ABBREVIATIONS[phrase], text)
+    text = text.strip()
+
+    # Abbreviation in brackets at the end
+    m = re.match(r"^(.*?)\s*\(\s*([A-Za-z]{2,6})\s*\)$", text)
+    if m and m.group(1):
+        phrase, acr = m.groups()
+        words = _tokens(phrase).split()
+        full = "".join(_initial(w) for w in words)
+        short = "".join(_initial(w) for w in words if w.lower() not in STOPWORDS)
+        if acr.upper() in (full, short):
+            return acr.upper()
+        return f"{abbreviate_phrase(phrase, force=True)}-{acr.upper()}"
+
+    # Abbreviate single words
+    words = [WORD_ABBREVIATIONS.get(w.lower(), w) for w in _tokens(text).split()]
+    meaningful = [w for w in words if w.lower() not in STOPWORDS]
+    if not meaningful:
+        return "-".join(words)
+    if not force and len(meaningful) < MIN_WORDS:
+        joined = "-".join(meaningful)          # stopwords are dropped here too
+        if (len(meaningful) == 2 and len(joined) > SHORT_MAX
+                and not any(c.isdigit() for c in joined)
+                and not any(_is_acronym(w) or w in MAPPED_VALUES for w in meaningful)):
+            return "".join(_initial(w) for w in meaningful)
+        return joined
+
+    out, run = [], []
+
+    def flush():
+        if len(run) == 1:
+            out.append(run[0])
+        elif run:
+            out.append("".join(_initial(w) for w in run))
+        run.clear()
+
+    for w in meaningful:
+        if _is_acronym(w) or w in MAPPED_VALUES:   # protect abbreviated words
+            flush()
+            out.append(w)
+        else:
+            run.append(w)
+    flush()
+    return "-".join(out)
+
+
+def _minor(value: str) -> str:
+    """Convert a minor name into the standardized student set naming convention."""
+    ab_match = re.match(r"([A-Z]{2,5})\b", value)
+    ab = ab_match.group(1) if ab_match else None
+    level = ("MSc" if re.search(r"\bMSc\b", value)
+             else "BSc" if re.search(r"\bBSc\b", value) else None)
+    year = _year(value)
+
+    title = re.sub(YEAR, " ", value[re.search(r"\bMinor\b", value).end():])
+    title = _tokens(re.sub(r"\b(?:BSc|MSc)\b", " ", title))
+
+    num = re.search(MINOR_NUM_AFTER, value)
+    if num:
+        core = [f"M{num.group(1)}"]
+    else:
+        before = re.search(MINOR_NUM_BEFORE, value)
+        core = [f"M{before.group(1)}" if before else "M", abbreviate_phrase(title)]
+    return "-".join(p for p in [ab, level, *core, year] if p)
+
+def _origin(part: str) -> str:
+    """Convert an origin programme into its abbreviated naming convention."""
     part = re.sub(r"^BSc\s+", "", part.strip())
     part = re.sub(r"\s*programme$", "", part)
     return SUBJECT_ABBREVIATIONS.get(part, part).replace(" ", "-")
 
 
-def clean_one_student_set(value):
-    """Convert one student set to the naming convention."""
-    value = value.strip()
+def _group(rest: str) -> str | None:
+    """Extract and standardize a group identifier.
 
-    # Double bachelor: EEMCS-Dubbele BSc TW/TN 1e jaar -> EEMCS-TW/TN-Y1
+    Args:
+        rest (str): Text containing a possible group identifier.
+
+    Returns:
+        str | None: Standardized group identifier (e.g. Gr1 or GrA), 
+            or None if no group is found.
+    """
+    m = re.search(GROUP, rest, re.IGNORECASE)
+    if m:
+        return "Gr" + next(g for g in m.groups() if g).upper()
+    m = re.search(GROUP_G, rest)
+    if m:
+        return "Gr" + m.group(1).upper() + (f"-{m.group(2)}" if m.group(2) else "")
+    return None
+
+
+def _build(
+    ab: str | None,
+    rest: str,
+    level: str | None = None
+) -> str:
+    """Construct a standardized student set name.
+
+    Extracts the study year, group, semester and study level,
+    and abbreviates the remaining programme name.
+
+    Args:
+        ab (str | None): Faculty or programme abbreviation.
+        rest (str): Remaining student set name.
+        level (str | None): Optional predefined study level.
+
+    Returns:
+        str: Standardized student set name.
+    """
+    year = _year(rest)
+    group = _group(rest)
+
+    semester = None
+    if ab == "BK":
+        sem_match = re.search(BK_SEMESTER_TOKEN, rest)
+        if sem_match:
+            semester = f"{SEMESTER_PREFIX}{sem_match.group(1)}"
+            rest = re.sub(BK_SEMESTER_TOKEN, " ", rest)
+
+    rest = re.sub(GROUP, " ", rest, flags=re.IGNORECASE)
+    rest = re.sub(GROUP_G, " ", rest)
+    rest = re.sub(YEAR, " ", rest)
+    if level is None:
+        if re.search(r"\b(?:MSc|Master)\b", rest, flags=re.IGNORECASE):
+            level = "MSc"
+        elif year or re.search(r"\b(?:BSc|Bachelor)\b", rest, flags=re.IGNORECASE):
+            level = "BSc"   # no year and no explicit level: leave level empty
+    rest = re.sub(r"\b(?:BSc|MSc|Bachelor|Master)\b", " ", rest, flags=re.IGNORECASE)
+    subject = abbreviate_phrase(_tokens(rest))
+
+    return "-".join(p for p in (ab, level, semester, subject, year, group) if p)
+
+
+def clean_one_student_set(value: str) -> str:
+    """Convert one student set name into the standardized naming convention.
+
+    Handles special cases such as minors, bridging programmes,
+    transition programmes and double bachelor's programmes.
+
+    Args:
+        value (str): Original student set name.
+
+    Returns:
+        str: Cleaned student set name.
+    """
+    value = re.sub(YEAR_PAREN, "", value)
+
+    # Basisdeel and Verdiepingsdeel are different groups: do not merge
+    m = re.match(r"^([A-Z]{2,5})-Education\s*-\s*(Basisdeel|Verdiepingsdeel)\s+(.+?)\s*$", value)
+    if m:
+        ab, part, subject = m.groups()
+        tag = "Bas" if part == "Basisdeel" else "Verd"
+        return f"{ab}-{abbreviate_phrase(_tokens(subject))}-{tag}"
+
+    # "Programme electives" is a different group than plain "Electives": PEP instead of EP
+    value = re.sub(r"\bProgramme\s+electives?(?:\s+(?:courses|package))?\b", "PEP", value,
+                   flags=re.IGNORECASE)
+
+    value = re.sub(DROP_WORDS, "", value, flags=re.IGNORECASE)
+    for pattern, repl in REPLACEMENTS:
+        value = re.sub(pattern, repl, value, flags=re.IGNORECASE)
+    value = re.sub(r"\s{2,}", " ", value).strip()
+
+    if value in KEEP_AS_IS:
+        return value
+
+    # Double bachelor: EEMCS-Dubbele BSc TW/TN 1e jaar -> EEMCS-BSc-TW/TN-Y1
     m = re.match(r"^([A-Z]{2,5})-Dubbele BSc (\S+) (\d)e jaar", value)
     if m:
-        return f"{m.group(1)}-{m.group(2)}-Y{m.group(3)}"
+        return f"{m.group(1)}-BSc-{m.group(2)}-Y{m.group(3)}"
 
-    # Transition programme: WO schakelprogramma AM (vanaf BSc CT, AES) -> WO-TRANS-AM-CT/AES
-    m = re.match(
-        rf"^(HBO|WO) schakelprogramma (.+?)(?: \(vanaf (.+?)\)| vanaf (\S+))?(?: {YEAR_PAREN})?$",
-        value,
-    )
+    # Transition programme: WO schakelprogramma AM (vanaf BSc CT, AES) -> WO-CONV-AM-CT/AES
+    m = re.match(r"^(HBO|WO) schakelprogramma (.+?)(?: \(vanaf (.+?)\)| vanaf (\S+))?$", value)
     if m:
         level, target, origin1, origin2 = m.groups()
         origin = origin1 or origin2
-        out = f"{level}-TRANS-{_tokens(target).replace(' ', '-')}"
+        out = f"{level}-CONV-{_tokens(target).replace(' ', '-')}"
         if origin:
             out += "-" + "/".join(_origin(p) for p in origin.split(","))
         return out
 
     # Bridging: ME-Bridge-BME from WO-A -> ME-BRIDG-BME-WO-A
-    m = re.match(rf"^([A-Z]{{2,5}})-Bridg(?:e|ing)[\s\-]+(.+?)(?: {YEAR_PAREN})?$", value)
+    m = re.match(r"^([A-Z]{2,5})-Bridg(?:e|ing)[\s\-]+(.+)$", value)
     if m:
         rest = re.sub(r"\bfrom\b", " ", m.group(2))
         return f"{m.group(1)}-BRIDG-" + "-".join(rest.split())
 
-    # Master: AS-Master Nanobiology -> AS-NB
-    m = re.match(rf"^([A-Z]{{2,5}})[\s\-]+Master[\s\-]+(.+?)(?: {YEAR_PAREN})?$", value)
+    # Master: AS-Master Nanobiology -> AS-MSc-NB
+    m = re.match(r"^([A-Z]{2,5})[\s\-]+Master[\s\-]+(.+)$", value)
     if m:
-        subject = _tokens(m.group(2))
-        return f"{m.group(1)}-{SUBJECT_ABBREVIATIONS.get(subject, subject)}"
+        return _build(m.group(1), m.group(2), level="MSc")
 
-    # Standard: [faculty]-[programme]-Y[n]-[Gr]
-    year_match = re.search(YEAR, value)
-    if not year_match:
-        return value
-    year = f"Y{year_match.group(1) or year_match.group(2)}"
+    # BK with semester: BK-MSc2-...
+    m = re.match(BK_SEMESTER, value)
+    if m:
+        ab, sem, rest = m.groups()
+        group_match = re.search(GROUP, rest, re.IGNORECASE)
+        group = ("Gr" + next(g for g in group_match.groups() if g).upper()) if group_match else None
+        rest = re.sub(GROUP, " ", rest, flags=re.IGNORECASE).replace("/", " ")
+        subject = abbreviate_phrase(_tokens(rest))
+        return "-".join(p for p in (ab, "MSc", f"{SEMESTER_PREFIX}{sem}", subject, group) if p)
 
+    # Minors
+    if re.search(r"\bMinor\b", value):
+        return _minor(value)
+
+    # Standard: [faculty]-[level]-[programme]-Y[n]-[Gr]
     ab_match = re.match(r"([A-Z]{2,5})\b", value)
     ab = ab_match.group(1) if ab_match else None
-
-    group_match = re.search(GROUP, value, re.IGNORECASE) or re.search(GROUP_G, value)
-    group = f"Gr{group_match.group(1).upper()}" if group_match else None
-
-    # Remove everything that is not the programme; what remains is the programme
     rest = value[ab_match.end():] if ab_match else value
-    rest = re.sub(YEAR_PAREN, " ", rest)
-    rest = re.sub(GROUP, " ", rest, flags=re.IGNORECASE)
-    rest = re.sub(GROUP_G, " ", rest)
-    rest = re.sub(YEAR, " ", rest)
-    rest = re.sub(r"\b(?:BSc|Bachelor)\b", " ", rest, flags=re.IGNORECASE)
-    subject = _tokens(rest)
-    subject = SUBJECT_ABBREVIATIONS.get(subject, subject)
-
-    return "-".join(p for p in (ab, subject, year, group) if p)
+    return _build(ab, rest)
 
 
-def split_sets(cell):
-    """Split on commas, but not inside parentheses."""
+def split_sets(cell: str) -> list[str]:
+    """Split a cell containing multiple student sets into individual names.
+
+    Commas inside parentheses are not treated as separators.
+
+    Args:
+        cell (str): Cell containing one or more student set names.
+
+    Returns:
+        list[str]: Individual student set names.
+    """
     return [p.strip() for p in re.split(r",\s*(?![^()]*\))", cell) if p.strip()]
 
 
-def clean_student_set(value):
-    """Clean all student sets in one cell."""
+def clean_student_set(value: Any) -> Any:
+    """Clean all student set names in a single DataFrame cell.
+
+    Missing values are returned unchanged. Duplicate cleaned names
+    are removed while preserving their original order.
+
+    Args:
+        value (Any): Cell value containing student set names.
+
+    Returns:
+        Any: Cleaned student set names, or the original missing value.
+    """
     if pd.isna(value):
         return value
-    cleaned = [clean_one_student_set(p) for p in split_sets(str(value))]
+    parts = [p for p in split_sets(str(value)) if not any(y in p for y in DROP_YEARS)]
+    cleaned = [clean_one_student_set(p) for p in parts]
     return ", ".join(dict.fromkeys(cleaned))
 
 
-def add_cleaned_student_sets(df):
-    """Add the 'Student set(s) cleaned' column."""
+def find_collisions(raw_values: pd.Series) -> dict[str, list[str]]:
+    """Identify original student set names that produce identical abbreviations.
+
+    Args:
+        raw_values (pd.Series): Series containing original student set names.
+
+    Returns:
+        dict[str, list[str]]: Dictionary mapping each colliding abbreviation
+            to the sorted list of original names that produce it.
+    """
+    seen = {}
+    for cell in raw_values.dropna():
+        for p in split_sets(str(cell)):
+            if any(y in p for y in DROP_YEARS):
+                continue
+            seen.setdefault(clean_one_student_set(p), set()).add(re.sub(r"\s+", " ", p))
+    return {k: sorted(v) for k, v in seen.items() if len(v) > 1}
+
+
+def add_cleaned_student_sets(df: pd.DataFrame) -> pd.DataFrame:
+    """Add a column containing standardized student set names.
+
+    Args:
+        df (pd.DataFrame): Timetable containing a 'Student set(s)' column.
+
+    Returns:
+        pd.DataFrame: Copy of the timetable with an additional
+            'Student set(s) cleaned' column.
+    """
     df = df.copy()
     df["Student set(s) cleaned"] = df["Student set(s)"].apply(clean_student_set)
     return df
 
 
-def timetable(path):
-    """Load the timetable csv and add Building, datetimes and cleaned student sets."""
-    df = pd.read_csv(path)
+def timetable(paths: str | list[str]) -> pd.DataFrame:
+    """Load and process one or multiple timetable CSV files.
+
+    Combines the input files, removes duplicate entries, adds datetime
+    and building information, and cleans the student set names.
+
+    Args:
+        paths (str | PathLike[str] | Sequence[str | PathLike[str]]):
+            Path to one CSV file or a sequence of paths to multiple CSV files.
+
+    Returns:
+        pd.DataFrame: Fully processed timetable.
+    """
+    if isinstance(paths, (str, bytes)) or hasattr(paths, "__fspath__"):
+        paths = [paths]
+    df = combine_timetables(paths)          # includes add_datetimes + chronological sort
     df = add_building(df)
-    df = add_datetimes(df)
     return add_cleaned_student_sets(df)
 
 
