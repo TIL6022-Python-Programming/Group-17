@@ -25,11 +25,11 @@ This project
 ## 3. Datasets Used
 The datasets used in this project are described below, together with a description of how they were acquired, as some require manual labour. 
 
-| Description | Source | Acquisition |
-| --- | --- | --- |
-| Student schedules | [MyTimetable](https://mytimetable.tudelft.nl/schedule) | In "Timetable view", add a selection of "Student group" timetables, and download for a selected range of time as CSV. Do not check any of the four boxes, and use "," as column delimiter. | 
-| Study programme data | [Studiekeuze123](https://www.studiekeuze123.nl/opleidingen) | Obtained manually by copying data from "Tijdens de opleiding" for each programme. This has been manually tabulated in `` **TODO** |
-| Tram schedule | **TODO** []() | **TODO** |
+| Description | Source | Acquisition | Location in Repository |
+| --- | --- | --- | --- |
+| Student schedules | [MyTimetable](https://mytimetable.tudelft.nl/schedule) | In "Timetable view", add a selection of "Programme of study" timetables, and download for a selected range of time as CSV. Do not check any of the four boxes, and use "," as column delimiter. Note that no more than 15 programmes can be added, and that no more than 25 can be displayed and downloaded, at a time. *These are concatenated to one file.* **TODO** | `` **TODO** |
+| Study programme data | [Studiekeuze123](https://www.studiekeuze123.nl/opleidingen) | For each study, locate its page and manually copy the statistics under the subpage "Tijdens de opleiding". | `` **TODO** |
+| Tram schedule | **TODO** []() | **TODO** | `` **TODO** |
 
 
 ## 4. Installation Guide
