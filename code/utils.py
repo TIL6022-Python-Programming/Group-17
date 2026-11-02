@@ -1212,7 +1212,7 @@ if __name__ == "__main__":
 
 
     # Frank
-    df_filtered = timetable("code/files/Timetable_data_Sem1.csv")
+    df_filtered = timetable([f"code/files/All_{i}_csv.csv" for i in range(1, 9)])
     #df_filtered.to_csv("testing_mod1.csv")
 
     # Simonas
