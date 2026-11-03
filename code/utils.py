@@ -835,13 +835,15 @@ def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.Da
     sg_populated = pd.DataFrame(index=sg_names, columns=["Amount", "Amount_international", "Base"])
 
     # The study programme data, not yet on actual student group level
-    study_data_df = pd.read_csv(study_data_path, skiprows=6)
+    study_data_df = pd.read_csv(study_data_path, comment="#")
     study_data_df.set_index("study", inplace=True)
 
     # Loop through all existing student groups
     for sg_name in sg_names: 
         sg_name_nogroup = re.split(r"-Gr[A-Z]*\d*", sg_name)[0]  # Leaves anything up to (...)-Y# (inclusive)
         sg_name_study = re.split(r"-[Y]\d", sg_name_nogroup)[0]  # Leaves only (faculty) and study
+
+        matched = False     # Tracker of whether sg_name_study is matched with a study in the data
 
         # Exceptions: mis-named studies and groups
         match sg_name_study:
@@ -860,14 +862,20 @@ def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.Da
                 data_row = study_data_df.loc[study] # Store the row in the data for easier access
 
                 # If 1st year, use that data as amount of students, otherwise calculate number of students
+                # It has been checked that for the groups where no other if's trigger, count_y1 is also the expected correct value
+                # e.g. AS-MSc-NB is used for common first-year MSc courses, so this should take count_y1
                 result_count = data_row["count_y1"]
-                if sg_name_nogroup[-2:] != "Y1" and data_row["years"] > 1:  # TODO: check durations of studies. Second condit to avoid triggering on bridging studies
-                    print(sg_name_nogroup, "Y2!!!!")
+
+                if sg_name_nogroup[-2:] in ["Y2", "Y3"]:
+                    print(sg_name_nogroup, "Y2/3!!!!")
                     # Assumption: #studs-in-Y2+ equals #total minus #studs-in-Y1, all over #years-in-the-programme
                     # Should OVERestimate the population of a group due to students finishing in 4+ years too
-                    if data_row["count_tot"] > 0:   # Some studies do not have this information, in that case, assume Y1=Y2=Y3
+                    if data_row["count_tot"] > 0:   # Some studies do not have this information; then assume Y1=Y2=Y3 (=count_y1 above)
                         print(type(data_row["count_tot"]))
                         result_count = (data_row["count_tot"] - data_row["count_y1"]) / (data_row["years"]-1)
+
+                # Estimate number of international students
+                result_intl = result_count * data_row["frac_intl"]
 
                 # If the student group is a GROUP (so there is something after Y#):
                 # Assumption: Then equally divide the amount of students in that year equally over the groups
@@ -875,30 +883,43 @@ def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.Da
                     print("gr", sg_groups_count)
                     # Find how many groups of the same year have been dealt with already
                     group_number = sg_populated.dropna(axis=0).index.str.match(sg_name_nogroup+"-").sum()
+
+                    # Populate groups using Bresenham's line algorithm, which unlike simple floor-division
+                    # ensures that no students are left out after partitioning the year in groups
                     result_count = bresenham_size(result_count, sg_groups_count, int(group_number))
-
-                result_intl = result_count * data_row["frac_intl"]  # Estimate number of international students
-
-                # Bridging students inherit certain percantage of parents' values
-                if re.search(r"BRIDG-|TRANS-", sg_name):
-                    print("bridge")
-                    # Find MSc study that is the parent of the bridging/transition class
-                    # Remove the regexp match, join it back into a string, and replace any double "-"
-                    # TODO: test this, but can only be tested when MSc studies are in
-                    result_count = 1
-                    result_intl = 1
-                    """
-                    sg_parent = "".join(re.split(r"BRIDG|TRANS|HBO", sg_name)).replace("--", "-").strip("-") 
-                    result_count = study_data_df.loc[sg_parent, "count_y1"] * 0.02
-                    result_intl = result_count * study_data_df.loc[sg_parent, "frac_intl"]
-                    """
-
+                    result_intl = bresenham_size(result_intl, sg_groups_count, int(group_number))
+                
+                result_base = data_row["base"]
                 print(sg_name, " ",result_count)
-                sg_populated.at[sg_name, "Amount"] = int(result_count)
-                sg_populated.at[sg_name, "Amount_international"] = int(result_intl)
-                sg_populated.at[sg_name, "Base"] = str(data_row["base"])    # Which building are they based at
-                break   # Stop loop if one match was found TODO: check if this is error-proof
-    
+
+                # Stop loop if one match was found
+                matched = True
+                break   
+                
+        if not matched: # bridging, transition, or similar programmes do not have a match in the study data
+            print(f"Not matched: {sg_name}")
+            result_count = 1
+            result_intl = 1
+            result_base = 0
+
+            """
+            # Bridging students inherit certain percantage of parents' values
+            if re.search(r"BRIDG-|TRANS-", sg_name):
+                print("bridge")
+                # Find MSc study that is the parent of the bridging/transition class
+                # Remove the regexp match, join it back into a string, and replace any double "-"
+                # TODO: test this, but can only be tested when MSc studies are in
+                
+                sg_parent = "".join(re.split(r"BRIDG|TRANS|HBO", sg_name)).replace("--", "-").strip("-") 
+                result_count = study_data_df.loc[sg_parent, "count_y1"] * 0.02
+                result_intl = result_count * study_data_df.loc[sg_parent, "frac_intl"]
+            """
+
+        # Save populated groups
+        sg_populated.at[sg_name, "Amount"] = int(result_count)
+        sg_populated.at[sg_name, "Amount_international"] = int(result_intl)
+        sg_populated.at[sg_name, "Base"] = str(result_base)
+
     return sg_populated
 
 
@@ -1307,7 +1328,7 @@ if __name__ == "__main__":
     debug = True
     
     # DataFrame of how certain exceptional event types should be adapted in the timetable (unit: minutes) 
-    time_exceptions_df = pd.read_csv("code/files/time_exceptions.csv", skiprows=5)
+    time_exceptions_df = pd.read_csv("code/files/time_exceptions.csv", comment="#")
     
     # Frank
     df_filtered = timetable("code/files/Timetable_data_Sem1.csv")

@@ -1,8 +1,8 @@
 ﻿#Manually created dataset of MyTimetable event types and how their starting and ending times should be adjusted in minutes,,
-"# ""type"" does not have to match start to end, just be generalizable (like ""exam"" which is not a used type, but a word that appears in multiple variations)",,
+#[type] does not have to match start to end - just be generalizable (like _exam_ which is not a used type but a word that appears in multiple variations),,
 #Compiled based on student experience at TU Delft and to ensure no 0-minute ODT sets come up,,
 #Compiled by: S Strasunskas,,
-#Latest update: 2026-11-02,,
+#Latest update: 2026-11-03,,
 type,delta_start,delta_end
 exam,-15,0
 lecture,0,-15
