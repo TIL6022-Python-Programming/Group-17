@@ -820,6 +820,8 @@ def create_daily_timetables(df:pd.DataFrame, time_exceptions_df:pd.DataFrame) ->
             time_end = event["End Datetime"]
             event_type = event["Type"]
 
+            if pd.isna(event_type): event_type = "Lecture"  # Overwrite blank types (happens rarely, mostly just one online course)
+
             assert time_start.date() == time_end.date(), (f"Events must start and end on the same date, got "
                                                           f"{time_start.date()} and {time_end.date()}.")
 
