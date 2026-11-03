@@ -790,6 +790,31 @@ def create_daily_timetables(df:pd.DataFrame, time_exceptions_df:pd.DataFrame) ->
     return schedule_df
 
 
+def bresenham_distribution(N:int, k:int) -> list:
+    """Function to generate group sizes when a population of N students has to be split in k groups
+    while preserving the total. Using Bresenham's line algorithm, what would have been the total remainder
+    after the floor division N//k is distributed by adding 1 wherever best fit to keep the cumulative as
+    close to iN/k as possible.
+    Follows this implementation: https://www.pixelbeat.org/docs/bresenham-distribution/
+
+    Args:
+        N (int): total size of a student programme year
+        k (int): number of groups in the same student programme year
+
+    Returns:
+        list: data structure each entry is the Bresenham-distributed size of group i
+    """
+
+    groups = []
+    for i in range(k):
+        target_current = i*N // k   # Amount of students that should be placed up to group i
+        target_next = (i+1)*N // k  # Similarly, for group i+1
+        group_size = target_next - target_current   # The current group gets the difference thereof
+        groups.append(group_size)
+
+    return groups
+
+
 def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.DataFrame:
     #TODO: docstring
     # 1: Init. output
@@ -1268,7 +1293,7 @@ if __name__ == "__main__":
     ## Test the code here! but remove before committing to main
     # create_tt_from_daily("code/files/daily_dienstregeling.csv", datetime(2026,11,9), datetime(2027,1,29)).to_pickle("code/files/tram_q2_schedule.pkl")
     debug = True
-
+    """
     # DataFrame of how certain exceptional event types should be adapted in the timetable (unit: minutes)
     # Will check if the event type contains these "type"s. Name does not have to match start to end, just be
     # generalizable (like "exam" which is not a used type, but a word that appears in multiple variations)
@@ -1295,7 +1320,13 @@ if __name__ == "__main__":
     #student_timetables_df.at[test_date, "schedule"].to_csv("testing_mod1and2_"+str(test_date)+".csv")
     student_groups_names = student_timetables_df.iat[0,0].columns
     student_groups_df = populate_student_groups("code/files/study_data.csv", student_groups_names)
-    student_groups_df.to_csv("testing_popsg.csv")
+    student_groups_df.to_csv("testing_popsg.csv")"""
+    groups = bresenham_distribution(832, 148)
+    print(groups, sum(groups), len(groups))
+    groups = bresenham_distribution(7, 5)
+    print(groups, sum(groups), len(groups))
+    groups = bresenham_distribution(7, 4)
+    print(groups, sum(groups), len(groups))
 
     """TODO: remove comment after testing to get Gijs' part back
     # Laad de pickle file in
