@@ -1320,23 +1320,32 @@ if __name__ == "__main__":
                        ["computer practical", 0, -15] # assumed = to lectures 
                        ]
     time_exceptions_df = pd.DataFrame(time_exceptions, columns=["type", "delta_start", "delta_end"])   
-    #time_exceptions_df = pd.read_csv("code/files/time_exceptions.csv", skiprows=4) #TODO test this
+    time_exceptions_df1 = pd.read_csv("code/files/time_exceptions.csv", skiprows=5) #TODO test this
 
+    print(time_exceptions_df)
+    print(time_exceptions_df1)
+    print(np.array(time_exceptions_df["delta_end"]))
+    print(np.array(time_exceptions_df1["delta_end"]))
+    print(np.where(time_exceptions_df["delta_end"]==time_exceptions_df1["delta_end"]))
+    
     # Frank
     df_filtered = timetable("code/files/Timetable_data_Sem1.csv")
     #df_filtered.to_csv("testing_mod1.csv")
 
     # Simonas
     student_timetables_df = create_daily_timetables(df_filtered, time_exceptions_df)
-    #test_date = date(2027, 1, 25)
-    #student_timetables_df.at[test_date, "schedule"].to_csv("testing_mod1and2_"+str(test_date)+".csv")
+    test_date = date(2026, 11, 9)
+    student_timetables_df.at[test_date, "schedule"].to_csv("testing_mod1and2_"+str(test_date)+".csv")
+    student_timetables_df1 = create_daily_timetables(df_filtered, time_exceptions_df1)
+    student_timetables_df.at[test_date, "schedule"].to_csv("testing_mod1and2_"+str(test_date)+"_1.csv")
+    """
     student_groups_names = student_timetables_df.iat[0,0].columns
     student_groups_df = populate_student_groups("code/files/study_data.csv", student_groups_names)
     student_groups_df.to_csv("testing_popsg.csv")
 
     print(bresenham_size(832, 148, 0))
     print(bresenham_size(832, 148, 9))
-    print(bresenham_size(832, 148, 99))
+    print(bresenham_size(832, 148, 99))"""
     
 
     """TODO: remove comment after testing to get Gijs' part back
