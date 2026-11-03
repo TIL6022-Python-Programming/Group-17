@@ -85,15 +85,7 @@ REPLACEMENTS = [
 ]
  
 DROP_YEARS = ("2025/2026",)
- 
-KEEP_AS_IS = {
-    "AE-Bridge HBO",
-    "AE-Bridging HBO",
-    "TPM-Bridging HBO CoSEM",
-    "TPM-Bridging-HBO CoSEM",
-    "TPM-Bridging MOT",
-    "TPM-Bridging-MOT",
-}
+
  
 SEMESTER_PREFIX = "S"
 BK_SEMESTER = r"^(BK)-MSc([1-4])-(.+)$"
@@ -554,8 +546,7 @@ def clean_one_student_set(value: str) -> str:
         value = re.sub(pattern, repl, value, flags=re.IGNORECASE)
     value = re.sub(r"\s{2,}", " ", value).strip()
  
-    if value in KEEP_AS_IS:
-        return value
+
  
     # Double bachelor: EEMCS-Dubbele BSc TW/TN 1e jaar -> EEMCS-BSc-TW/TN-Y1
     m = re.match(r"^([A-Z]{2,5})-Dubbele BSc (\S+) (\d)e jaar", value)
