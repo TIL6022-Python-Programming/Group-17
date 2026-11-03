@@ -901,11 +901,16 @@ def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.Da
 
         matched = False     # Tracker of whether sg_name_study is matched with a study in the data
 
-        # Exceptions: mis-named studies and groups
+        # Exceptions: match study names to what is in study_data
         match sg_name_study:
             case "KT-BSc": sg_name_study = "ME-BSc-KT"; print("matched", sg_name_study)
             case "CEG-BSc-CIE": sg_name_study = "CEG-BSc-CE"; print("matched", sg_name_study)
             case "BSc-TN": sg_name_study = "AS-BSc-TN"; print("matched", sg_name_study)
+            case "AE-BSc": sg_name_study = "AE-BSc-AE"
+            case "AE-MSc": sg_name_study = "AE-MSc-AE"
+            case "BK-BSc": sg_name_study = "BK-BSc-BK"
+            case "IDE-BSc": sg_name_study = "IDE-BSc-IDE"
+            case "TPM-BSc": sg_name_study = "TPM-BSc-TPM"
         # TODO: there is currently a MSc group called "AS-NB" which is being read as a BSc group!
 
         # Count how many groups are part of the same year 
