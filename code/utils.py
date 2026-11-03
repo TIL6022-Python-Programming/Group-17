@@ -801,7 +801,8 @@ def create_daily_timetables(df:pd.DataFrame, time_exceptions_df:pd.DataFrame) ->
     # Get all unique student groups, exploding ensures subsets are opened
     df_studentgroups = df["Student set(s) cleaned"].str.split(", ").explode().unique()
 
-    for d in df_dates:  # Per unique date in the data
+    print("\n", "Iterating through the days in the data to create timetables:")
+    for d in tqdm(df_dates):  # Per unique date in the data
         df_dayfiltered = df[(df["Start Datetime"].dt.date == d)] # Get subset of events happening on day d
 
         # Initialise DataFrame stucture for day d
@@ -891,7 +892,8 @@ def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.Da
     study_data_df.set_index("study", inplace=True)
 
     # Loop through all existing student groups
-    for sg_name in sg_names: 
+    print("\n", "Iterating through the unique student groups to populate them:")
+    for sg_name in tqdm(sg_names): 
         sg_name_nogroup = re.split(r"-Gr[A-Z]*\d*", sg_name)[0]  # Leaves anything up to (...)-Y# (inclusive)
         sg_name_study = re.split(r"-[Y]\d", sg_name_nogroup)[0]  # Leaves only (faculty) and study
 
