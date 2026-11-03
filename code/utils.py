@@ -87,9 +87,9 @@ REPLACEMENTS = [
 DROP_YEARS = ("2025/2026",)
 
  
-SEMESTER_PREFIX = "S"
-BK_SEMESTER = r"^(BK)-MSc([1-4])-(.+)$"
-BK_SEMESTER_TOKEN = r"\bS([1-4])\b"                       # BK-MSc-S1-...
+MASTER_NUM_PREFIX = "Set"                                 # BK master number, placed at the end: ...-Set3
+BK_MASTER_NUM = r"^(BK)-MSc([1-4])-(.+)$"                 # BK-MSc2-...
+BK_MASTER_NUM_TOKEN = r"\bS([1-4])\b"                     # BK-MSc-S1-...
  
 # Minors
 MINOR_NUM_AFTER = r"\bMinor[\s\-]+(?:[A-Z]{1,3}-)*(\d+)\b"    # Minor 145 / Minor-229 / Minor IO-MI-240
@@ -422,7 +422,7 @@ def _minor(value: str) -> str:
     else:
         before = re.search(MINOR_NUM_BEFORE, value)
         core = [f"M{before.group(1)}" if before else "M", abbreviate_phrase(title)]
-    return "-".join(p for p in [ab, level, *core, year] if p)
+    return "-".join(p for p in [ab, level, year, *core] if p)
  
  
 def _origin(part: str) -> str:
@@ -458,7 +458,7 @@ def _build(
 ) -> str:
     """Construct a standardized student set name.
  
-    Extracts the study year, group, days, semester and study level,
+    Extracts the study year, group, days, BK master number and study level,
     and abbreviates the remaining programme name.
  
     Args:
@@ -468,12 +468,12 @@ def _build(
  
     Returns:
         str: Standardized student set name, ordered as
-            [ab]-[level]-[semester]-[subject]-[year]-[days]-[group].
+            [ab]-[level]-[year]-[subject]-[days]-[group]-[master number].
     """
     year = _year(rest)
     group = _group(rest)
  
-    # Days (MaDo / DiVr) are placed after the year
+    # Days (MaDo / DiVr) are placed after the subject
     days = None
     m = re.search(DAYS_TOKEN, rest)
     if m:
@@ -485,13 +485,14 @@ def _build(
     if m:
         group = group or f"Gr{m.group(1)}"
         rest = re.sub(BLOCK_GROUP, " ", rest)
- 
-    semester = None
+        
+    # BK master number (S1-S4): not a semester, so it is placed at the very end
+    master_num = None
     if ab == "BK":
-        sem_match = re.search(BK_SEMESTER_TOKEN, rest)
-        if sem_match:
-            semester = f"{SEMESTER_PREFIX}{sem_match.group(1)}"
-            rest = re.sub(BK_SEMESTER_TOKEN, " ", rest)
+        num_match = re.search(BK_MASTER_NUM_TOKEN, rest)
+        if num_match:
+            master_num = f"{MASTER_NUM_PREFIX}{num_match.group(1)}"
+            rest = re.sub(BK_MASTER_NUM_TOKEN, " ", rest)
  
     rest = re.sub(GROUP, " ", rest, flags=re.IGNORECASE)
     rest = re.sub(GROUP_G, " ", rest)
@@ -512,7 +513,7 @@ def _build(
     if ab in FACULTY_OF:
         ab = f"{FACULTY_OF[ab]}-{ab}"
  
-    return "-".join(p for p in (ab, level, semester, subject, year, days, group) if p)
+    return "-".join(p for p in (ab, level, year, subject, days, group, master_num) if p)
  
  
 def clean_one_student_set(value: str) -> str:
@@ -548,10 +549,10 @@ def clean_one_student_set(value: str) -> str:
  
 
  
-    # Double bachelor: EEMCS-Dubbele BSc TW/TN 1e jaar -> EEMCS-BSc-TW/TN-Y1
+    # Double bachelor: EEMCS-Dubbele BSc TW/TN 1e jaar -> EEMCS-BSc-Y1-TW/TN
     m = re.match(r"^([A-Z]{2,5})-Dubbele BSc (\S+) (\d)e jaar", value)
     if m:
-        return f"{m.group(1)}-BSc-{m.group(2)}-Y{m.group(3)}"
+        return f"{m.group(1)}-BSc-Y{m.group(3)}-{m.group(2)}"
  
     # Transition programme: WO schakelprogramma AM (vanaf BSc CT, AES) -> WO-CONV-AM-CT/AES
     m = re.match(r"^(HBO|WO) schakelprogramma (.+?)(?: \(vanaf (.+?)\)| vanaf (\S+))?$", value)
@@ -574,15 +575,15 @@ def clean_one_student_set(value: str) -> str:
     if m:
         return _build(m.group(1), m.group(2), level="MSc")
  
-    # BK with semester: BK-MSc2-...
-    m = re.match(BK_SEMESTER, value)
+    # BK master: BK-MSc2-... -> BK-MSc-[subject]-[group]-Set2
+    m = re.match(BK_MASTER_NUM, value)
     if m:
-        ab, sem, rest = m.groups()
+        ab, num, rest = m.groups()
         group_match = re.search(GROUP, rest, re.IGNORECASE)
         group = ("Gr" + next(g for g in group_match.groups() if g).upper()) if group_match else None
         rest = re.sub(GROUP, " ", rest, flags=re.IGNORECASE).replace("/", " ")
         subject = abbreviate_phrase(_tokens(rest))
-        return "-".join(p for p in (ab, "MSc", f"{SEMESTER_PREFIX}{sem}", subject, group) if p)
+        return "-".join(p for p in (ab, "MSc", subject, group, f"{MASTER_NUM_PREFIX}{num}") if p)
  
     # Minors
     if re.search(r"\bMinor\b", value):
@@ -593,7 +594,7 @@ def clean_one_student_set(value: str) -> str:
     if m:
         return _build(m.group(2), m.group(3), level=m.group(1))
  
-    # Standard: [faculty]-[level]-[programme]-Y[n]-[days]-[Gr]
+    # Standard: [faculty]-[level]-Y[n]-[programme]-[days]-[Gr]
     ab_match = re.match(r"([A-Z]{2,5})\b", value)
     ab = ab_match.group(1) if ab_match else None
     rest = value[ab_match.end():] if ab_match else value
