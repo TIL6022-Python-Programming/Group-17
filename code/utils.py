@@ -900,36 +900,56 @@ def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.Da
         sg_name_study = re.split(r"-[Y]\d", sg_name_nogroup)[0]  # Leaves only (faculty) and study
 
         matched = False     # Tracker of whether sg_name_study is matched with a study in the data
+        is_msc = "MSc" in sg_name   # Boolean for determining if the group belongs to an MSc
 
         # Exceptions: match study names to what is in study_data
+        # This only changes the name used locally in this function, not the display name in the output
         match sg_name_study:
-            case "KT-BSc": sg_name_study = "ME-BSc-KT"; print("matched", sg_name_study)
-            case "CEG-BSc-CIE": sg_name_study = "CEG-BSc-CE"; print("matched", sg_name_study)
-            case "BSc-TN": sg_name_study = "AS-BSc-TN"; print("matched", sg_name_study)
+            case "KT-BSc": sg_name_study = "ME-BSc-KT"
+            case "CEG-BSc-CIE": sg_name_study = "CEG-BSc-CE"
+            case "BSc-TN": sg_name_study = "AS-BSc-TN"
             case "AE-BSc": sg_name_study = "AE-BSc-AE"
-            case "AE-MSc": sg_name_study = "AE-MSc-AE"
             case "BK-BSc": sg_name_study = "BK-BSc-BK"
             case "IDE-BSc": sg_name_study = "IDE-BSc-IDE"
             case "TPM-BSc": sg_name_study = "TPM-BSc-TPM"
-        # TODO: there is currently a MSc group called "AS-NB" which is being read as a BSc group!
-
-        # Count how many groups are part of the same year 
-        # AE-BSc-Y1-Gr1 should be counted, but not AE-Bsc-Y1 as that's the umbrella 
-        # (thereby checking for "-" after Y\d)
-        sg_groups_count = len([sg for sg in sg_names if sg_name_nogroup in sg and re.search(r"Y\d-", sg)])   
+        # For the cases where there are more than one mismatch for the same study:
+        mismatch_repair = [["EE-MSc", "EEMCS-MSc-EE"],
+                           ["SE-MSc", "AS-MSc-SEC"],
+                           ["TM-MSc", "ME-MSc-TM"],
+                           ["AE-MSc", "AE-MSc-AE"],
+                           ["BK-MSc", "BK-MSc"],    # redundant, but helps overcome weird group names TODO: fix
+                           ["ME-MSc-TM-II-Y1-Gr", "ME-MSc-TM-Y1-GrII"],
+                           ["ME-MSc-TM-SS-Y1-Gr", "ME-MSc-TM-Y1-GrSS"]]
         
+        mismatch_repaired = False   # Tracker which also shows if the MSc study is denoted by 2 or 3 segments before repairing mismatch 
+        for old, new in mismatch_repair:
+            if sg_name_study.startswith(old): 
+                sg_name_study = sg_name_study.replace(old, new)
+                mismatch_repaired = True
+        # After this point in the code, the sg_name_study of all groups contains 3 segments or begins with a given structure of 3 segments
+        # Though when counting groups, the old format (pre-repair) has to be searched with
+
+        # Count how many groups are part of the same year (how many groups in total have the same sg_name_nogroup)
+        # AE-BSc-Y1-Gr1 should be counted, but not AE-Bsc-Y1 as that's the umbrella (thus checking for "-" after Y\d)
+        sg_groups_count = len([sg for sg in sg_names if sg_name_nogroup+"-" in sg])
+        if is_msc:  # The above works for BSc, but not MSc, since the format there is less uniform
+            n_segments = 3 - mismatch_repaired  # Use first 2 segments if mismatched name, otherwise 3
+            sg_groups_count = len([sg for sg in sg_names if "-".join(sg_name_nogroup.split("-")[:n_segments])+"-" in sg])
+
         for study in study_data_df.index:   # Loop through the studies in the student data
-            if sg_name_study == study:  # If the group's study matches one of the ones in the study data
+            # If the group's study matches one of the ones in the study data ("or" part for MSc studies)
+            if sg_name_study == study or "-".join(sg_name_study.split("-")[:3]) == study:  
+
                 data_row = study_data_df.loc[study] # Store the row in the data for easier access
 
                 # If 1st year, use that data as amount of students, otherwise calculate number of students
                 # It has been checked that for the groups where no other if's trigger, count_y1 is also the expected correct value
-                # e.g. AS-MSc-NB is used for common first-year MSc courses, so this should take count_y1
+                # e.g. AS-MSc-NB is used for common first-year MSc courses, so this should take count_y1, not count_tot
                 result_count = data_row["count_y1"]
 
                 if sg_name_nogroup[-2:] in ["Y2", "Y3"]:
                     print(sg_name_nogroup, "Y2/3!!!!")
-                    # Assumption: #studs-in-Y2+ equals #total minus #studs-in-Y1, all over #years-in-the-programme
+                    # Assumption: #studs-in-Y2+ equals #total minus #studs-in-Y1, all over #years-in-the-programme - 1
                     # Should OVERestimate the population of a group due to students finishing in 4+ years too
                     if data_row["count_tot"] > 0:   # Some studies do not have this information; then assume Y1=Y2=Y3 (=count_y1 above)
                         print(type(data_row["count_tot"]))
@@ -939,11 +959,15 @@ def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.Da
                 result_intl = result_count * data_row["frac_intl"]
 
                 # If the student group is a GROUP (so there is something after Y#):
-                # Assumption: Then equally divide the amount of students in that year equally over the groups
-                if re.search(r"Y\d-", sg_name):
+                # Assumption: Then divide the amount of students in that year over the groups using Bresenham's line alg.
+                # ("or" part for MSc studies - an sg_name is not a group if last segment of sg_name equals 3rd of sg_name_study)
+                if re.search(r"Y\d-", sg_name) or sg_name_study != study:
+                    print("is a group", sg_name, sg_name_study, study)
                     print("gr", sg_groups_count)
-                    # Find how many groups of the same year have been dealt with already
-                    group_number = sg_populated.dropna(axis=0).index.str.match(sg_name_nogroup+"-").sum()
+                    # Find how many groups of the same year have been dealt with already (BSc default, if for MSc)
+                    group_pattern = sg_name_nogroup+"-"
+                    if is_msc: group_pattern = "-".join(sg_name_study.split("-")[:3])+"-"
+                    group_number = sg_populated.dropna(axis=0).index.str.match(group_pattern).sum()
 
                     # Populate groups using Bresenham's line algorithm, which unlike simple floor-division
                     # ensures that no students are left out after partitioning the year in groups
@@ -957,12 +981,15 @@ def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.Da
                 matched = True
                 break   
                 
-        if not matched: # bridging, transition, or similar programmes do not have a match in the study data
+        if not matched: # bridging, transition, minor, or similar programmes do not have a match in the study data
             print(f"Not matched: {sg_name}")
             result_count = 1
             result_intl = 1
             result_base = 0
 
+            #check if minor
+
+            #check if bridge/trans
             """
             # Bridging students inherit certain percantage of parents' values
             if re.search(r"BRIDG-|TRANS-", sg_name):
@@ -973,14 +1000,13 @@ def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.Da
                 
                 sg_parent = "".join(re.split(r"BRIDG|TRANS|HBO", sg_name)).replace("--", "-").strip("-") 
                 result_count = study_data_df.loc[sg_parent, "count_y1"] * 0.02
-                result_intl = result_count * study_data_df.loc[sg_parent, "frac_intl"]
-            """
-
+                result_intl = result_count * study_data_df.loc[sg_parent, "frac_intl"]"""
+            
         # Save populated groups
         sg_populated.at[sg_name, "Amount"] = int(result_count)
         sg_populated.at[sg_name, "Amount_international"] = int(result_intl)
         sg_populated.at[sg_name, "Base"] = str(result_base)
-
+    
     return sg_populated
 
 
