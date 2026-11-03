@@ -790,8 +790,8 @@ def create_daily_timetables(df:pd.DataFrame, time_exceptions_df:pd.DataFrame) ->
     return schedule_df
 
 
-def bresenham_distribution(N:int, k:int) -> list:
-    """Function to generate group sizes when a population of N students has to be split in k groups
+def bresenham_size(N:int, k:int, i:int) -> int:
+    """Function to generate group size when a population of N students has to be split in k groups
     while preserving the total. Using Bresenham's line algorithm, what would have been the total remainder
     after the floor division N//k is distributed by adding 1 wherever best fit to keep the cumulative as
     close to iN/k as possible.
@@ -800,19 +800,19 @@ def bresenham_distribution(N:int, k:int) -> list:
     Args:
         N (int): total size of a student programme year
         k (int): number of groups in the same student programme year
+        i (int): group number (zero-indexed)
 
     Returns:
-        list: data structure each entry is the Bresenham-distributed size of group i
+        int: the Bresenham-distributed group size of group i 
     """
 
-    groups = []
-    for i in range(k):
-        target_current = i*N // k   # Amount of students that should be placed up to group i
-        target_next = (i+1)*N // k  # Similarly, for group i+1
-        group_size = target_next - target_current   # The current group gets the difference thereof
-        groups.append(group_size)
+    assert i < k, ("i must be smaller than the number of groups k (i is zero-indexed)")
 
-    return groups
+    target_current = i*N // k   # Amount of students that should be placed up to group i
+    target_next = (i+1)*N // k  # Similarly, for group i+1
+    group_size = target_next - target_current   # The current group gets the difference thereof
+
+    return group_size
 
 
 def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.DataFrame:
@@ -1321,12 +1321,9 @@ if __name__ == "__main__":
     student_groups_names = student_timetables_df.iat[0,0].columns
     student_groups_df = populate_student_groups("code/files/study_data.csv", student_groups_names)
     student_groups_df.to_csv("testing_popsg.csv")"""
-    groups = bresenham_distribution(832, 148)
-    print(groups, sum(groups), len(groups))
-    groups = bresenham_distribution(7, 5)
-    print(groups, sum(groups), len(groups))
-    groups = bresenham_distribution(7, 4)
-    print(groups, sum(groups), len(groups))
+    for i in range(5):
+        print(i, bresenham_size(6, 5, i))
+    
 
     """TODO: remove comment after testing to get Gijs' part back
     # Laad de pickle file in
