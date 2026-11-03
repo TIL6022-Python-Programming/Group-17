@@ -1306,27 +1306,8 @@ if __name__ == "__main__":
     # create_tt_from_daily("code/files/daily_dienstregeling.csv", datetime(2026,11,9), datetime(2027,1,29)).to_pickle("code/files/tram_q2_schedule.pkl")
     debug = True
     
-    # DataFrame of how certain exceptional event types should be adapted in the timetable (unit: minutes)
-    # Will check if the event type contains these "type"s. Name does not have to match start to end, just be
-    # generalizable (like "exam" which is not a used type, but a word that appears in multiple variations)
-    time_exceptions = [["exam", -15, 0],        # Students often show up early for exams, but can stay entire time
-                       ["lecture", 0, -15],     # Lectures are done 15 minutes before indicated
-                       ["colstructie", 0, -15], # assumed = to lectures 
-                       ["seminar", 0, -15],     # assumed = to lectures 
-                       ["exercise class", 0, -15], # assumed = to lectures 
-                       ["project", 0, -15],     # assumed = to lectures 
-                       ["practicum", 0, -15],   # assumed = to lectures 
-                       ["werkcollege", 0, -15], # assumed = to lectures 
-                       ["computer practical", 0, -15] # assumed = to lectures 
-                       ]
-    time_exceptions_df = pd.DataFrame(time_exceptions, columns=["type", "delta_start", "delta_end"])   
-    time_exceptions_df1 = pd.read_csv("code/files/time_exceptions.csv", skiprows=5) #TODO test this
-
-    print(time_exceptions_df)
-    print(time_exceptions_df1)
-    print(np.array(time_exceptions_df["delta_end"]))
-    print(np.array(time_exceptions_df1["delta_end"]))
-    print(np.where(time_exceptions_df["delta_end"]==time_exceptions_df1["delta_end"]))
+    # DataFrame of how certain exceptional event types should be adapted in the timetable (unit: minutes) 
+    time_exceptions_df = pd.read_csv("code/files/time_exceptions.csv", skiprows=5)
     
     # Frank
     df_filtered = timetable("code/files/Timetable_data_Sem1.csv")
@@ -1334,18 +1315,11 @@ if __name__ == "__main__":
 
     # Simonas
     student_timetables_df = create_daily_timetables(df_filtered, time_exceptions_df)
-    test_date = date(2026, 11, 9)
-    student_timetables_df.at[test_date, "schedule"].to_csv("testing_mod1and2_"+str(test_date)+".csv")
-    student_timetables_df1 = create_daily_timetables(df_filtered, time_exceptions_df1)
-    student_timetables_df.at[test_date, "schedule"].to_csv("testing_mod1and2_"+str(test_date)+"_1.csv")
-    """
+    #test_date = date(2026, 11, 9)
+    #student_timetables_df.at[test_date, "schedule"].to_csv("testing_mod1and2_"+str(test_date)+".csv")
     student_groups_names = student_timetables_df.iat[0,0].columns
     student_groups_df = populate_student_groups("code/files/study_data.csv", student_groups_names)
     student_groups_df.to_csv("testing_popsg.csv")
-
-    print(bresenham_size(832, 148, 0))
-    print(bresenham_size(832, 148, 9))
-    print(bresenham_size(832, 148, 99))"""
     
 
     """TODO: remove comment after testing to get Gijs' part back
