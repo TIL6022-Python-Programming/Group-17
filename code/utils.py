@@ -1387,20 +1387,30 @@ if __name__ == "__main__":
     ## Test the code here! but remove before committing to main
     # create_tt_from_daily("code/files/daily_dienstregeling.csv", datetime(2026,11,9), datetime(2027,1,29)).to_pickle("code/files/tram_q2_schedule.pkl")
     debug = True
+    saving = False
     
+    
+    ### Module 1 (Frank)
+    df_filtered = timetable([f"code/files/All_{i}_csv.csv" for i in range(1, 9)])
+    if saving: df_filtered.to_csv("output_data/MyTimetable_cleaned.csv")
+
+
+    ### Module 2 (Simonas)
     # DataFrame of how certain exceptional event types should be adapted in the timetable (unit: minutes) 
     time_exceptions_df = pd.read_csv("code/files/time_exceptions.csv", comment="#")
     
-    # Frank
-    df_filtered = timetable([f"code/files/All_{i}_csv.csv" for i in range(1, 9)])
-    #df_filtered.to_csv("testing_mod1.csv")
-
-    # Simonas
     student_timetables_df = create_daily_timetables(df_filtered, time_exceptions_df)
+
+    if saving:
+        with pd.ExcelWriter("output_data/daily_timetables.xlsx") as writer:
+            print("\n", "Saving the daily timetables:")
+            for d in tqdm(student_timetables_df.index):
+                student_timetables_df.at[d, "schedule"].to_excel(writer, sheet_name=d.strftime("%Y-%m-%d"))
     #test_date = date(2026, 11, 9)
     #student_timetables_df.at[test_date, "schedule"].to_csv("testing_mod1and2_"+str(test_date)+".csv")
     student_groups_names = student_timetables_df.iat[0,0].columns
     student_groups_df = populate_student_groups("code/files/study_data.csv", student_groups_names)
+    if saving: student_groups_df.to_csv("output_data/student_groups.csv")
     student_groups_df.to_csv("testing_popsg.csv")
     
 
