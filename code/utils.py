@@ -816,33 +816,43 @@ def bresenham_size(N:int, k:int, i:int) -> int:
 
 
 def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.DataFrame:
-    #TODO: docstring
-    # 1: Init. output
-    # 2: Loop through sg_names
-    # 2.1: Add number of students in group
-    # 2.2: Add any specific demographics (e.g., % international students, base building)
-    # 2.3: Calculate number of potential tram users
+    """Populate each student group with an estimation of its number of (international) students and 
+    base building. For each year, it will either take the number of first-year students, or calculate
+    the count assuming the total number of students minus first-years is equally distributed over 
+    remaining years. For each group in the year, it will use Bresenham's line algorithm to allocate
+    students. For bridging groups, properties are inherited from the parent study.
     
-    sg_populated = pd.DataFrame(index=sg_names, columns=["Amount", "Amount_international", "Base"])   # Initialise output
+    Args:
+        study_data_path (str): file path to a CSV of demographics data of each study programme
+        sg_names (pd.DataFrame): data structure including all student group names in the data
 
-    # The data available online, not yet on actual student group level
+    Returns:
+        pd.DataFrame: data structure with, per student group name, the amount of students (int), 
+        estimated amount of international students (int), and the group's base building number (str)
+    """
+    
+    # Initialise output
+    sg_populated = pd.DataFrame(index=sg_names, columns=["Amount", "Amount_international", "Base"])
+
+    # The study programme data, not yet on actual student group level
     study_data_df = pd.read_csv(study_data_path, skiprows=6)
     study_data_df.set_index("study", inplace=True)
 
     # Loop through all existing student groups
     for sg_name in sg_names: 
-        sg_name_nogroup = re.split(r"-Gr[A-Z]*\d*", sg_name)[0]  # Leaves anything up to (...)-Y#
+        sg_name_nogroup = re.split(r"-Gr[A-Z]*\d*", sg_name)[0]  # Leaves anything up to (...)-Y# (inclusive)
         sg_name_study = re.split(r"-[Y]\d", sg_name_nogroup)[0]  # Leaves only (faculty) and study
 
         # Exceptions: mis-named studies and groups
         match sg_name_study:
-            case "ME-KT": sg_name_study = "KT"
-            case "CEG-CIE": sg_name_study = "CEG-CE"
-            case "TN": sg_name_study = "AS-TN"
+            case "KT-BSc": sg_name_study = "ME-BSc-KT"; print("matched", sg_name_study)
+            case "CEG-BSc-CIE": sg_name_study = "CEG-BSc-CE"; print("matched", sg_name_study)
+            case "BSc-TN": sg_name_study = "AS-BSc-TN"; print("matched", sg_name_study)
         # TODO: there is currently a MSc group called "AS-NB" which is being read as a BSc group!
 
         # Count how many groups are part of the same year 
-        # AE-Y1-Gr1 should be counted, but not AE-Y1 as that's the umbrella (thereby checking for "-" after Y\d)
+        # AE-BSc-Y1-Gr1 should be counted, but not AE-Bsc-Y1 as that's the umbrella 
+        # (thereby checking for "-" after Y\d)
         sg_groups_count = len([sg for sg in sg_names if sg_name_nogroup in sg and re.search(r"Y\d-", sg)])   
         
         for study in study_data_df.index:   # Loop through the studies in the student data
@@ -863,7 +873,9 @@ def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.Da
                 # Assumption: Then equally divide the amount of students in that year equally over the groups
                 if re.search(r"Y\d-", sg_name):
                     print("gr", sg_groups_count)
-                    result_count //= sg_groups_count
+                    # Find how many groups of the same year have been dealt with already
+                    group_number = sg_populated.dropna(axis=0).index.str.match(sg_name_nogroup+"-").sum()
+                    result_count = bresenham_size(result_count, sg_groups_count, int(group_number))
 
                 result_intl = result_count * data_row["frac_intl"]  # Estimate number of international students
 
@@ -1293,7 +1305,7 @@ if __name__ == "__main__":
     ## Test the code here! but remove before committing to main
     # create_tt_from_daily("code/files/daily_dienstregeling.csv", datetime(2026,11,9), datetime(2027,1,29)).to_pickle("code/files/tram_q2_schedule.pkl")
     debug = True
-    """
+    
     # DataFrame of how certain exceptional event types should be adapted in the timetable (unit: minutes)
     # Will check if the event type contains these "type"s. Name does not have to match start to end, just be
     # generalizable (like "exam" which is not a used type, but a word that appears in multiple variations)
@@ -1320,9 +1332,11 @@ if __name__ == "__main__":
     #student_timetables_df.at[test_date, "schedule"].to_csv("testing_mod1and2_"+str(test_date)+".csv")
     student_groups_names = student_timetables_df.iat[0,0].columns
     student_groups_df = populate_student_groups("code/files/study_data.csv", student_groups_names)
-    student_groups_df.to_csv("testing_popsg.csv")"""
-    for i in range(5):
-        print(i, bresenham_size(6, 5, i))
+    student_groups_df.to_csv("testing_popsg.csv")
+
+    print(bresenham_size(832, 148, 0))
+    print(bresenham_size(832, 148, 9))
+    print(bresenham_size(832, 148, 99))
     
 
     """TODO: remove comment after testing to get Gijs' part back
