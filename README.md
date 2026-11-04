@@ -4,7 +4,7 @@
 
 **6th of November, 2026**
 
-**Repository link:** <> **TODO**
+**Repository link:** <> **TODO: enter link AND MAKE REPO PUBLICLY AVAILABLE**
 
 **Project Group 17**
 
@@ -16,8 +16,8 @@
 - Twan van de Velde [@Twanvdvelde](https://github.com/Twanvdvelde)
 
 
-## 1. Introduction
-This project
+## 1. Overview
+This project investigates how the recently extended HTM Tram 19 and its schedule align with the estimated demand of university students at TU Delft. This comparison is based on openly available data, such as timetables per study programme, student population of each group therein, and the tram's schedule and capacity.
 
 
 ## 2. Repository Structure
@@ -35,9 +35,9 @@ The datasets used in this project are described below, together with a descripti
 
 | Description | Source | Acquisition | Location in Repository |
 | --- | --- | --- | --- |
-| Student schedules | [MyTimetable](https://mytimetable.tudelft.nl/schedule) | In "Timetable view", add a selection of "Programme of study" timetables, and download for a selected range of time as CSV. Do not check any of the four boxes, and use "," as column delimiter. Note that no more than 15 programmes can be added, and that no more than 25 can be displayed and downloaded, at a time. | `x` **TODO** |
+| Student schedules | [MyTimetable](https://mytimetable.tudelft.nl/schedule) | In "Timetable view", add a selection of "Programme of study" timetables, and download for a selected range of time as CSV. Do not check any of the four boxes, and use "," as column delimiter. Note that no more than 15 programmes can be added, and that no more than 25 can be displayed and downloaded, at a time. | `/datasets/All_{i}_csv.csv` with `i` in [1,8] |
 | Study programme data | [Studiekeuze123](https://www.studiekeuze123.nl/opleidingen) | For each study, locate its page and manually copy the statistics under the subpage "Tijdens de opleiding". Not all metrics are used in this code; only total number of registered students and number of registered first-year students | `/datasets/study_data.csv` |
-| Additional study programme data | [TU Delft - Master programmes](https://www.tudelft.nl/onderwijs/opleidingen/masters) | Certain data is not available on Studiekeuze123, which was instead collected from the university's website. This includes the duration of the study programme, fraction of international students, and the study's "base" building. Additionally, the combined BSc TW/TN does not have a page on Studiekeuze123, so its demographics were solely taken from here. | `/datasets/study_data.csv` |
+| Additional study programme data | [TU Delft - Master programmes](https://www.tudelft.nl/onderwijs/opleidingen/masters) and [TU Delft - Facts and Figures](https://www.tudelft.nl/en/about-tu-delft/organisation/facts-and-figures) | Certain data is not available on Studiekeuze123, which was instead collected from the university's website. This includes the duration of the study programme, fraction of international students, and the study's "base" building. Additionally, the combined BSc TW/TN does not have a page on Studiekeuze123, so its demographics were solely taken from here. | `/datasets/study_data.csv` |
 | Tram schedule | **TODO** []() | **TODO** | `x` **TODO** |
 
 
@@ -46,9 +46,9 @@ The datasets used in this project are described below, together with a descripti
 To reproduce the analysis presented in the report, the following procedure is required:
 1. Clone the repository from the link above
 2. Create and activate the Conda virtual environment using `environment.yml`
-3. Download data for a different set of student groups or time following the "Acquisition" description above (if applicable)
-4. Run the file **TODO**
-    - Outputs will be saved to **TODO**
+3. If applicable, download data for a different set of student groups or time following the "Acquisition" descriptions above
+4. Run the file `x`**TODO: enter name here**
+    - Outputs will be saved to `/output_data/` and `/output_figures/`
 
 
 
