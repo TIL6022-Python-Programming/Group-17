@@ -1449,7 +1449,7 @@ if __name__ == "__main__":
 
     ### Module 2 (Simonas)
     # DataFrame of how certain exceptional event types should be adapted in the timetable (unit: minutes) 
-    time_exceptions_df = pd.read_csv("code/files/time_exceptions.csv", comment="#")
+    time_exceptions_df = pd.read_csv("datasets/time_exceptions.csv", comment="#")
     
     student_timetables_df = create_daily_timetables(df_filtered, time_exceptions_df)
 
@@ -1461,7 +1461,7 @@ if __name__ == "__main__":
     #test_date = date(2026, 11, 9)
     #student_timetables_df.at[test_date, "schedule"].to_csv("testing_mod1and2_"+str(test_date)+".csv")
     student_groups_names = student_timetables_df.iat[0,0].columns
-    student_groups_df = populate_student_groups("code/files/study_data.csv", student_groups_names)
+    student_groups_df = populate_student_groups("datasets/study_data.csv", student_groups_names)
     if saving: student_groups_df.to_csv("output_data/student_groups.csv")
     student_groups_df.to_csv("testing_popsg.csv")
     
