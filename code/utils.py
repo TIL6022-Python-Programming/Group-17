@@ -890,13 +890,13 @@ def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.Da
     study_data_df.set_index("study", inplace=True)
 
     # Data structures with all minors, and all bridging (or similar) programmes
-    sg_names_subset_minors = sg_names[sg_names.str.contains(r"\D-M(-|\d+)", regex=True)]
+    sg_names_subset_minors = sg_names[sg_names.str.contains(r"[^(Bsc)]-M(?:-|\d+)", regex=True)]
     sg_names_subset_bridge = sg_names[sg_names.str.contains(r"CONV-|BRIDG-|Bridge-", regex=True)]
 
     # Loop through all existing student groups
     print("\n", "Iterating through the unique student groups to populate them:")
     for sg_name in tqdm(sg_names): 
-        #sg_name_nogroup = re.split(r"-Gr[A-Z]*\d*", sg_name)[0]  # Leaves anything up to (...)-Y# (inclusive)
+        # Reduce group name down to patterns which are searchable
         group_match = re.search(r".*?-Y\d", sg_name)    # Match until first instance of -Y#
         sg_name_nogroup = group_match.group(0) if group_match else sg_name  # Leaves anything up to (...)-Y# (inclusive)
         sg_name_study = re.split(r"-[Y]\d", sg_name_nogroup)[0]  # Leaves only (faculty) and study
@@ -909,25 +909,31 @@ def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.Da
         match sg_name_study:
             case "KT-BSc": sg_name_study = "ME-BSc-KT"
             case "CEG-BSc-CIE": sg_name_study = "CEG-BSc-CE"
-            case "BSc-TN": sg_name_study = "AS-BSc-TN"
+            case "TN-BSc": sg_name_study = "AS-BSc-TN"
             case "AE-BSc": sg_name_study = "AE-BSc-AE"
             case "BK-BSc": sg_name_study = "BK-BSc-BK"
             case "IDE-BSc": sg_name_study = "IDE-BSc-IDE"
             case "TPM-BSc": sg_name_study = "TPM-BSc-TPM"
-        # For the cases where there are more than one mismatch for the same study:
+            case "LST-BSc": sg_name_study = "AS-BSc-LST"
+            case "AE-BSc-M2": sg_name_study = "AE-BSc-AE"
+        # For the cases where there are more than one mismatch for the same study (varies what follows the values in the left col.):
         mismatch_repair = [["EE-MSc", "EEMCS-MSc-EE"],
                            ["SE-MSc", "AS-MSc-SEC"],
                            ["TM-MSc", "ME-MSc-TM"],
                            ["AE-MSc", "AE-MSc-AE"],
+                           ["AP-MSc", "AS-MSc-AP"],
+                           ["CEG-MSc-EE", "CEG-MSc-ENV"],
+                           ["CEG-MSc-JAG", "CEG-MSc-AG"],
+                           ["ME-MSc-ROB", "ME-MSc-RO"],
+                           ["TPM-MSc-EP-", "TPM-MSc-EPA-"],
                            ["ME-MSc-TM-II-Y1-Gr", "ME-MSc-TM-Y1-GrII"],
                            ["ME-MSc-TM-SS-Y1-Gr", "ME-MSc-TM-Y1-GrSS"]]
-        #TODO CEG-EE -> CEG-ENV
-        
         mismatch_repaired = False   # Tracker which also shows if the MSc study is denoted by 2 or 3 segments before repairing mismatch 
         for old, new in mismatch_repair:
             if sg_name_study.startswith(old): 
                 sg_name_study = sg_name_study.replace(old, new)
                 mismatch_repaired = True
+        
         # After this point in the code, the sg_name_study of all groups contains 3 segments or begins with a given structure 
         # of 3 segments FACULTY-[BSc/MSc]-DEGREE
         # Though when counting groups, the old format (pre-repair) has to be searched with
@@ -945,28 +951,24 @@ def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.Da
 
                 data_row = study_data_df.loc[study] # Store the row in the data for easier access
 
-                # If 1st year, use that data as amount of students, otherwise calculate number of students
+                # If 1st-year, use that data as amount of students, otherwise calculate number of students
                 # It has been checked that for the groups where no other if's trigger, count_y1 is also the expected correct value
                 # e.g. AS-MSc-NB is used for common first-year MSc courses, so this should take count_y1, not count_tot
                 result_count = data_row["count_y1"]
 
                 if sg_name_nogroup[-2:] in ["Y2", "Y3"]:
-                    print(sg_name_nogroup, "Y2/3!!!!")
                     # Assumption: #studs-in-Y2+ equals #total minus #studs-in-Y1, all over #years-in-the-programme - 1
                     # Should OVERestimate the population of a group due to students finishing in 4+ years too
                     if data_row["count_tot"] > 0:   # Some studies do not have this information; then assume Y1=Y2=Y3 (=count_y1 above)
-                        print(type(data_row["count_tot"]))
                         result_count = (data_row["count_tot"] - data_row["count_y1"]) / (data_row["years"]-1)
 
                 # Estimate number of international students
                 result_intl = result_count * data_row["frac_intl"]
 
-                # If the student group is a GROUP (so there is something after Y# or has different segments than
-                # what is in the data; the latter for MSc), then it should take the distributed values from the parent group.
-                # Assumption: Then divide the amount of students in that year over the groups using Bresenham's line alg.
+                # If the student group is a GROUP (so there is something after Y# or there are different segments than
+                # what is in study_data; the latter for MSc), then it should take the distributed values from the parent group.
+                # Assumption: Then divide the amount of students in that year "equally" over the groups using Bresenham's line alg.
                 if re.search(r"Y\d-", sg_name) or sg_name_study != study:
-                    print("is a group", sg_name, sg_name_nogroup, sg_name_study, study)
-                    print("gr", sg_groups_count)
                     # Find how many groups of the same year have been dealt with already
                     group_pattern = sg_name_nogroup+"-" # Pattern for BSc
                     if is_msc:  # Make pattern for MSc
@@ -979,8 +981,7 @@ def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.Da
                     result_count = bresenham_size(result_count, sg_groups_count, int(group_number))
                     result_intl = bresenham_size(result_intl, sg_groups_count, int(group_number))
                 
-                result_base = data_row["base"]
-                print(sg_name, " ",result_count)
+                result_base = data_row["base"]  # Assign base building
 
                 # Stop loop of study_data_df.index if one match was found
                 matched = True
@@ -994,7 +995,7 @@ def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.Da
                 minor_count = len([sg for sg in sg_names_subset_minors if sg.startswith(minor_fac)])        # Count of minors in this faculty
                 study_data_fac_bscs = study_data_df[study_data_df.index.str.startswith(minor_fac+"-BSc")]   # Subset of BSc's at this faculty
 
-                # Same equation as above to find the total Y3 student count at all these BSc's
+                # Same equation as earlier to find the total Y3 student count at all these BSc's
                 fac_cap_Y3 = (study_data_fac_bscs["count_tot"].sum() - study_data_fac_bscs["count_y1"].sum()) / (study_data_fac_bscs["years"].iloc[0]-1)
                 fac_cap_Y3_intl = fac_cap_Y3 * study_data_fac_bscs["frac_intl"].mean()
 
@@ -1026,12 +1027,32 @@ def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.Da
                 result_base = study_data_bridge_msc["base"]
 
             else:   # Not minor or bridging/convergence
-                #TODO: complete this based on final results of testing
-                print(f"Not matched: {sg_name}")
-                result_count = 1
-                result_intl = 1
-                result_base = 0
-            
+                if sg_name.startswith("BK-MSc"):    # There are 100 BK-MSc groups with an abnormal naming order
+                    n_erroneous = 100
+                    study_data_subset = study_data_df[study_data_df.index.str.startswith("BK-MSc")]
+                    result_count = study_data_subset["count_tot"].sum() / n_erroneous   # Distribute total count of all MScs
+                    result_intl = result_count * study_data_subset["frac_intl"].mean()
+                    result_base = study_data_subset["base"].mode()[0]
+
+                elif sg_name.startswith("BK-BSc"):  # There are 7 BK-BSc groups with an abnormal naming order (all Y2)
+                    n_erroneous = 7
+                    study_data_subset = study_data_df[study_data_df.index.str.startswith("BK-BSc")].iloc[0]
+                    result_count = (study_data_subset["count_tot"] - study_data_subset["count_y1"]) / (study_data_subset["years"]-1) / n_erroneous
+                    result_intl = result_count * study_data_subset["frac_intl"]
+                    result_base = study_data_subset["base"]
+
+                elif sg_name.startswith("TPM-MSc-EP-Y2"):   # There are 8 such groups
+                    n_erroneous = 8
+                    study_data_subset = study_data_df[study_data_df.index.str.startswith("TPM-MSc-EPA")].iloc[0]
+                    result_count = (study_data_subset["count_tot"] - study_data_subset["count_y1"]) / (study_data_subset["years"]-1) / n_erroneous
+                    result_intl = result_count * study_data_subset["frac_intl"]
+                    result_base = study_data_subset["base"]
+
+                else:   # Default case for the remaining 4 out of 869 groups
+                    result_count = 20   # Estimated average group size
+                    result_intl = 20 * 0.282    # Using average frac_intl for TU Delft
+                    result_base = 0
+
         # Save populated groups
         sg_populated.at[sg_name, "Amount"] = int(result_count)
         sg_populated.at[sg_name, "Amount_international"] = int(result_intl)
