@@ -6,6 +6,8 @@
 
 **Repository link:** <> **TODO**
 
+**Project Group 17**
+
 **Contributors:**
 - Dani van der Eijk [@Itsjdrummerboy](https://github.com/Itsjdrummerboy)
 - Frank van der Greft [@FrenkGR](https://github.com/FrenkGR)
@@ -19,17 +21,24 @@ This project
 
 
 ## 2. Repository Structure
-- `code\`:
+- `/`: Root directory. Contains the final report (`.ipynb` and `.html`), an overview of group rules established at the beginning of the project, and the virtual environment `.yml` file.
+- `/code/`: Directory for all Python code developed during for use in this project. **TODO: describe which files there are**
+- `/datasets/`: Directory housing all input data used in the analysis (see also Section 3.).
+- `/output_data/`: Directory housing all output as data (e.g., `.csv` or `.xslx`).
+- `/output_figures/`: Directory housing all outputted figures for use in the report.
+
+**TODO: Check that the above is true at delivery** 
 
 
 ## 3. Datasets Used
-The datasets used in this project are described below, together with a description of how they were acquired, as some require manual labour. 
+The datasets used in this project are described below, together with a description of how they were acquired, as some manual labour is required in the acquisition process. This description may be used if one wishes to perform the analysis for a different set of students or time period. The location in this repository of the downloaded data is also given. 
 
 | Description | Source | Acquisition | Location in Repository |
 | --- | --- | --- | --- |
-| Student schedules | [MyTimetable](https://mytimetable.tudelft.nl/schedule) | In "Timetable view", add a selection of "Programme of study" timetables, and download for a selected range of time as CSV. Do not check any of the four boxes, and use "," as column delimiter. Note that no more than 15 programmes can be added, and that no more than 25 can be displayed and downloaded, at a time. *These are concatenated to one file.* **TODO** | `` **TODO** |
-| Study programme data | [Studiekeuze123](https://www.studiekeuze123.nl/opleidingen) | For each study, locate its page and manually copy the statistics under the subpage "Tijdens de opleiding". | `` **TODO** |
-| Tram schedule | **TODO** []() | **TODO** | `` **TODO** |
+| Student schedules | [MyTimetable](https://mytimetable.tudelft.nl/schedule) | In "Timetable view", add a selection of "Programme of study" timetables, and download for a selected range of time as CSV. Do not check any of the four boxes, and use "," as column delimiter. Note that no more than 15 programmes can be added, and that no more than 25 can be displayed and downloaded, at a time. | `x` **TODO** |
+| Study programme data | [Studiekeuze123](https://www.studiekeuze123.nl/opleidingen) | For each study, locate its page and manually copy the statistics under the subpage "Tijdens de opleiding". Not all metrics are used in this code; only total number of registered students and number of registered first-year students | `/datasets/study_data.csv` |
+| Additional study programme data | [TU Delft - Master programmes](https://www.tudelft.nl/onderwijs/opleidingen/masters) | Certain data is not available on Studiekeuze123, which was instead collected from the university's website. This includes the duration of the study programme, fraction of international students, and the study's "base" building. Additionally, the combined BSc TW/TN does not have a page on Studiekeuze123, so its demographics were solely taken from here. | `/datasets/study_data.csv` |
+| Tram schedule | **TODO** []() | **TODO** | `x` **TODO** |
 
 
 ## 4. Installation Guide
@@ -38,7 +47,7 @@ To reproduce the analysis presented in the report, the following procedure is re
 1. Clone the repository from the link above
 2. Create and activate the Conda virtual environment using `environment.yml`
 3. Download data for a different set of student groups or time following the "Acquisition" description above (if applicable)
-4. Run the **TODO**
+4. Run the file **TODO**
     - Outputs will be saved to **TODO**
 
 
