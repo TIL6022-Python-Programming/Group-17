@@ -1464,7 +1464,7 @@ if __name__ == "__main__":
     ## Test the code here! but remove before committing to main
     # create_tt_from_daily("code/files/daily_dienstregeling.csv", datetime(2026,11,9), datetime(2027,1,29)).to_pickle("code/files/tram_q2_schedule.pkl")
     debug = True
-    saving = True
+    saving = False
     
     
     ### Module 1 (Frank)
@@ -1490,13 +1490,13 @@ if __name__ == "__main__":
     if saving: student_groups_df.to_csv("output_data/student_groups.csv")
     
 
-    """TODO: remove comment after testing to get Gijs' part back
-    # Laad de pickle file in
-    # ODT_pairs = generate_ODT_pairs(student_timetables_df)
-    # ODT_pairs.to_pickle("code/files/ODT_pairs.pkl")
-
-    ODT_pairs = pd.read_pickle("code/files/ODT_pairs.pkl")
+    #TODO for Twan, Gijs, and Dani: ensure your datasets are in the dataset folder and outputs are either in output_data or output_figures -Simonas
+    
+    ### Module 3 (Twan)
+    ODT_pairs = generate_ODT_pairs(student_timetables_df)
+    ODT_pairs.to_pickle("output_data/ODT_pairs.pkl")    # TODO Twan: consider a more readable format like CSV or XLSX -Simonas
+    #ODT_pairs = pd.read_pickle("output_data/ODT_pairs.pkl") 
 
     # tbs = create_busyness_schedule(tq22)
     tbs = read_timetable(pd.read_pickle("code/files/tram_q2_schedule_indexed.pkl"),ODT_pairs, group_df)
-    tbs.to_csv("code/files/tram_q2_occupancy_initial_results.pkl")"""
+    tbs.to_csv("code/files/tram_q2_occupancy_initial_results.pkl")
