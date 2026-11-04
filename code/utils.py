@@ -887,8 +887,8 @@ def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.Da
     study_data_df.set_index("study", inplace=True)
 
     # Data structures with all minors, and all bridging (or similar) programmes
-    sg_names_subset_minors = sg_names[sg_names.str.contains("\D-M(-|\d+)", regex=True)]
-    sg_names_subset_bridge = sg_names[sg_names.str.contains("CONV-|BRIDG-|Bridge-", regex=True)]
+    sg_names_subset_minors = sg_names[sg_names.str.contains(r"\D-M(-|\d+)", regex=True)]
+    sg_names_subset_bridge = sg_names[sg_names.str.contains(r"CONV-|BRIDG-|Bridge-", regex=True)]
 
     # Loop through all existing student groups
     print("\n", "Iterating through the unique student groups to populate them:")
