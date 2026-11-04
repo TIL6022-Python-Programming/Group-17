@@ -1468,7 +1468,7 @@ if __name__ == "__main__":
     
     
     ### Module 1 (Frank)
-    df_filtered = timetable([f"code/files/All_{i}_csv.csv" for i in range(1, 9)])
+    df_filtered = timetable([f"datasets/All_{i}_csv.csv" for i in range(1, 9)])
     if saving: df_filtered.to_csv("output_data/MyTimetable_cleaned.csv")
 
 
