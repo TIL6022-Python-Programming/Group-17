@@ -887,8 +887,8 @@ def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.Da
     study_data_df.set_index("study", inplace=True)
 
     # Data structures with all minors, and all bridging (or similar) programmes
-    sg_names_subset_minors = sg_names[sg_names.str.contains("-M(-|\d+)", regex=True)]
-    sg_names_subset_bridge = sg_names[sg_names.str.contains("CONV-|BRIDG-", regex=True)]
+    sg_names_subset_minors = sg_names[sg_names.str.contains("\D-M(-|\d+)", regex=True)]
+    sg_names_subset_bridge = sg_names[sg_names.str.contains("CONV-|BRIDG-|Bridge-", regex=True)]
 
     # Loop through all existing student groups
     print("\n", "Iterating through the unique student groups to populate them:")
@@ -918,6 +918,7 @@ def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.Da
                            ["AE-MSc", "AE-MSc-AE"],
                            ["ME-MSc-TM-II-Y1-Gr", "ME-MSc-TM-Y1-GrII"],
                            ["ME-MSc-TM-SS-Y1-Gr", "ME-MSc-TM-Y1-GrSS"]]
+        #TODO CEG-EE -> CEG-ENV
         
         mismatch_repaired = False   # Tracker which also shows if the MSc study is denoted by 2 or 3 segments before repairing mismatch 
         for old, new in mismatch_repair:
@@ -981,65 +982,51 @@ def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.Da
                 matched = True
                 break   
                 
-        if not matched: # bridging, transition, minor, or similar programmes do not have a match in the study data
-            print(f"Not matched: {sg_name}")
-            result_count = 1
-            result_intl = 1
-            result_base = 0
-
+        if not matched: # Bridging/convergence and minor programmes do not have a match in the study data (also deals with niche cases)
             # Check if minor
             # Assumption: student capacity across all minors of a BSc = student capacity across the faculty's Y3 BSc programmes
             if sg_name in sg_names_subset_minors:
-                #minor_fac = sg_name.split("-")[0]   # Faculty is shown in the first segment
-                #minor_count = len([sg for sg in sg_names_subset_minors if sg.startswith(minor_fac)])  # Count of minors in this faculty
-                #fac_bachelors = study_data_df[study_data_df["study"].str.startswith(minor_fac+"-BSc")]# Subset of BSc's at this faculty
+                minor_fac = sg_name.split("-")[0]   # Faculty is shown in the first segment
+                minor_count = len([sg for sg in sg_names_subset_minors if sg.startswith(minor_fac)])        # Count of minors in this faculty
+                study_data_fac_bscs = study_data_df[study_data_df.index.str.startswith(minor_fac+"-BSc")]   # Subset of BSc's at this faculty
 
                 # Same equation as above to find the Y3 student count at all these BSc's
-                #fac_cap_Y3 = (fac_bachelors["count_tot"].sum() - fac_bachelors["count_tot"].sum()) / fac_bachelors["years"][0]
-                #fac_cap_Y3_intl = fac_cap_Y3 * fac_bachelors["frac_intl"].mean()
+                fac_cap_Y3 = (study_data_fac_bscs["count_tot"].sum() - study_data_fac_bscs["count_y1"].sum()) / (study_data_fac_bscs["years"].iloc[0]-1)
+                fac_cap_Y3_intl = fac_cap_Y3 * study_data_fac_bscs["frac_intl"].mean()
 
                 # minor_count is relatively low, so the loss of floor division compared to Bresenham is low
-                #result_count = fac_cap_Y3 // minor_count
-                #result_intl = fac_cap_Y3_intl // minor_count
-                #result_base = fac_bachelors["base"].mode()[0]   # Take most common base as the minor's base¨
-                result_count = 1000
-                result_intl = 1000
-                result_base = 1000
+                result_count = fac_cap_Y3 // minor_count
+                result_intl = fac_cap_Y3_intl // minor_count
+                result_base = study_data_fac_bscs["base"].mode()[0]   # Take most common base as the minor's base
 
-            # Check if bridge/convergence
-            # Assumption: bridging/convergence capacity equals a percentage of the capacity of the corresponding MSc
+            # Check if bridging/convergence
+            # Assumption: capacity of each (sub) bridging/convergence equals a percentage of the capacity of the corresponding MSc
             elif sg_name in sg_names_subset_bridge:
-                # First ensure that the MSc study abbreviation is the last segment - only making changes to the local name
-                #sg_name_bridge = sg_name.replace("Applied-Physics", "AP")
-                #sg_name_bridge = sg_name_bridge.replace("AE-BRIDG-HBO", "HBO-BRIDG-AE")
-                #pattern_bridge = r"(.*(?:CONV-|BRIDG-).*(?:AM|CESE|ME|BME|CS|CS\/DSAIT|DSAIT|MSE|MT|OE|RO|SC))(-.+)"
-                #sg_name_bridge = re.sub(pattern_bridge, r"\1", sg_name_bridge)   # \1: including study, \2: segments thereafter
-                #sg_name_bridge = sg_name_bridge.replace("OE", "ODE")
-                #bridge_msc = sg_name_bridge.split("-")[-1]
+                # First ensure that the MSc study abbreviation is the last segment, i.e., remove trailing BSc or secondary school type
+                # Only making changes to the local name, still using the original name in the output
+                sg_name_bridge = sg_name.replace("Applied-Physics", "AP")
+                sg_name_bridge = sg_name_bridge.replace("AE-BRIDG-HBO", "HBO-BRIDG-AE")
+                pattern_bridge = r"(.*(?:CONV-|BRIDG-|Bridge-).*(?:AM|CESE|ME|BME|CS|CS\/DSAIT|DSAIT|MSE|MT|OE|RO|SC|AP))(-.+)"
+                sg_name_bridge = re.sub(pattern_bridge, r"\1", sg_name_bridge)   # \1: including study, \2: segments thereafter
+                sg_name_bridge = sg_name_bridge.replace("OE", "ODE")        # Some elements have to be matched against study_data
+                sg_name_bridge = sg_name_bridge.replace("CIE", "CE")        # Some elements have to be matched against study_data
+                sg_name_bridge = sg_name_bridge.replace("CS/DSAIT", "CS")   # Must be mapped to one MSc, both have similar count_y1
 
-                #study_data_bridge_msc = study_data_df[study_data_df["study"].str.endswith("MSc-"+bridge_msc)]
+                # Find corresponding MSc programme in the data
+                bridge_msc = sg_name_bridge.split("-")[-1]  # The corresponding MSc is in the last segment
+                study_data_bridge_msc = study_data_df[study_data_df.index.str.endswith("MSc-"+bridge_msc)].iloc[0]
 
-                #result_count = 0.07 * study_data_bridge_msc["count_y1"] # TODO: make variable?
-                #result_intl = result_count * study_data_bridge_msc["frac_intl"]
-                #result_base = study_data_bridge_msc["base"]
-                
-                result_count = 2000
-                result_intl = 2000
-                result_base = 2000
+                # Assumption: the same ratio of bridging vs. msc capacity holds as for AE, where exact data exists
+                result_count = round(0.07 * study_data_bridge_msc["count_y1"])  # Rounding since this is a rough estimate
+                result_intl = result_count * study_data_bridge_msc["frac_intl"]
+                result_base = study_data_bridge_msc["base"]
 
-
-            
-            """
-            # Bridging students inherit certain percantage of parents' values
-            if re.search(r"BRIDG-|TRANS-", sg_name):
-                print("bridge")
-                # Find MSc study that is the parent of the bridging/transition class
-                # Remove the regexp match, join it back into a string, and replace any double "-"
-                # TODO: test this, but can only be tested when MSc studies are in
-                
-                sg_parent = "".join(re.split(r"BRIDG|TRANS|HBO", sg_name)).replace("--", "-").strip("-") 
-                result_count = study_data_df.loc[sg_parent, "count_y1"] * 0.02
-                result_intl = result_count * study_data_df.loc[sg_parent, "frac_intl"]"""
+            else:   # Not minor or bridging/convergence
+                #TODO: complete this based on final results of testing
+                print(f"Not matched: {sg_name}")
+                result_count = 1
+                result_intl = 1
+                result_base = 0
             
         # Save populated groups
         sg_populated.at[sg_name, "Amount"] = int(result_count)
