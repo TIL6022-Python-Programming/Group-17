@@ -421,7 +421,7 @@ def _minor(value: str) -> str:
     else:
         before = re.search(MINOR_NUM_BEFORE, value)
         core = [f"M{before.group(1)}" if before else "M", abbreviate_phrase(title)]
-    return "-".join(p for p in [ab, level, year, *core] if p)
+    return "-".join(p for p in [ab, level, *core, year] if p)
  
  
 def _origin(part: str) -> str:
@@ -467,7 +467,7 @@ def _build(
  
     Returns:
         str: Standardized student set name, ordered as
-            [ab]-[level]-[year]-[subject]-[days]-[group]-[master number].
+            [ab]-[level]-[programme]-[year]-[rest of subject]-[days]-[group]-[master number].
     """
     year = _year(rest)
     group = _group(rest)
@@ -512,7 +512,10 @@ def _build(
     if ab in FACULTY_OF:
         ab = f"{FACULTY_OF[ab]}-{ab}"
  
-    return "-".join(p for p in (ab, level, year, subject, days, group, master_num) if p)
+    # The first part of the subject is the programme; the rest (e.g. 2M in TI-2M) is a group
+    # and comes after the year
+    programme, _, extra = subject.partition("-")
+    return "-".join(p for p in (ab, level, programme, year, extra, days, group, master_num) if p)
  
  
 def clean_one_student_set(value: str) -> str:
@@ -548,10 +551,10 @@ def clean_one_student_set(value: str) -> str:
  
 
  
-    # Double bachelor: EEMCS-Dubbele BSc TW/TN 1e jaar -> EEMCS-BSc-Y1-TW/TN
+    # Double bachelor: EEMCS-Dubbele BSc TW/TN 1e jaar -> EEMCS-BSc-TW/TN-Y1
     m = re.match(r"^([A-Z]{2,5})-Dubbele BSc (\S+) (\d)e jaar", value)
     if m:
-        return f"{m.group(1)}-BSc-Y{m.group(3)}-{m.group(2)}"
+        return f"{m.group(1)}-BSc-{m.group(2)}-Y{m.group(3)}"
  
     # Transition programme: WO schakelprogramma AM (vanaf BSc CT, AES) -> WO-CONV-AM-CT/AES
     m = re.match(r"^(HBO|WO) schakelprogramma (.+?)(?: \(vanaf (.+?)\)| vanaf (\S+))?$", value)
@@ -593,7 +596,7 @@ def clean_one_student_set(value: str) -> str:
     if m:
         return _build(m.group(2), m.group(3), level=m.group(1))
  
-    # Standard: [faculty]-[level]-Y[n]-[programme]-[days]-[Gr]
+    # Standard: [faculty]-[level]-[programme]-Y[n]-[rest]-[days]-[Gr]
     ab_match = re.match(r"([A-Z]{2,5})\b", value)
     ab = ab_match.group(1) if ab_match else None
     rest = value[ab_match.end():] if ab_match else value
