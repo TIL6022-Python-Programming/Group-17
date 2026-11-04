@@ -867,8 +867,8 @@ def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.Da
     base building. For each year, it will either take the number of first-year students, or calculate
     the count assuming the total number of students minus first-years is equally distributed over 
     remaining years. For each group in the year, it will use Bresenham's line algorithm to allocate
-    students. For minors, the capacities of the faculty's third-year BSc programmes is used. For bridging 
-    groups, properties are inherited from the parent study.
+    students. For minor programmes, the capacities of the faculty's third-year BSc programmes is used. 
+    For bridging groups, properties are inherited from the parent study.
     
     Args:
         study_data_path (str): file path to a CSV of demographics data of each study programme
@@ -882,7 +882,7 @@ def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.Da
     # Initialise output
     sg_populated = pd.DataFrame(index=sg_names, columns=["Amount", "Amount_international", "Base"])
 
-    # The study programme data, not yet on actual student group level
+    # Load the study programme data, not yet on actual student group level
     study_data_df = pd.read_csv(study_data_path, comment="#")
     study_data_df.set_index("study", inplace=True)
 
@@ -898,7 +898,7 @@ def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.Da
         sg_name_nogroup = group_match.group(0) if group_match else sg_name  # Leaves anything up to (...)-Y# (inclusive)
         sg_name_study = re.split(r"-[Y]\d", sg_name_nogroup)[0]  # Leaves only (faculty) and study
 
-        matched = False     # Tracker of whether sg_name_study is matched with a study in the data
+        matched = False             # Tracker of whether sg_name_study is matched with a study in the data
         is_msc = "MSc" in sg_name   # Boolean for determining if the group belongs to an MSc
 
         # Exceptions: match study names to what is in study_data
@@ -925,7 +925,8 @@ def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.Da
             if sg_name_study.startswith(old): 
                 sg_name_study = sg_name_study.replace(old, new)
                 mismatch_repaired = True
-        # After this point in the code, the sg_name_study of all groups contains 3 segments or begins with a given structure of 3 segments
+        # After this point in the code, the sg_name_study of all groups contains 3 segments or begins with a given structure 
+        # of 3 segments FACULTY-[BSc/MSc]-DEGREE
         # Though when counting groups, the old format (pre-repair) has to be searched with
 
         # Count how many groups are part of the same year (how many groups in total have the same sg_name_nogroup)
@@ -935,7 +936,7 @@ def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.Da
             n_segments = 3 - mismatch_repaired  # Use first 2 segments if mismatched name, otherwise 3
             sg_groups_count = len([sg for sg in sg_names if "-".join(sg_name_nogroup.split("-")[:n_segments])+"-" in sg])
 
-        for study in study_data_df.index:   # Loop through the studies in the student data
+        for study in study_data_df.index:   # Loop through the studies in the study data
             # If the group's study matches one of the ones in the study data ("or" part for MSc studies)
             if sg_name_study == study or "-".join(sg_name_study.split("-")[:3]) == study:  
 
@@ -957,15 +958,15 @@ def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.Da
                 # Estimate number of international students
                 result_intl = result_count * data_row["frac_intl"]
 
-                # If the student group is a GROUP (so there is something after Y#):
+                # If the student group is a GROUP (so there is something after Y# or has different segments than
+                # what is in the data; the latter for MSc), then it should take the distributed values from the parent group.
                 # Assumption: Then divide the amount of students in that year over the groups using Bresenham's line alg.
-                # ("or" part for MSc studies - an sg_name is not a group if last segment of sg_name equals 3rd of sg_name_study)
-                if re.search(r"Y\d-", sg_name) or sg_name_study != study:   # TODO: explain in comments
+                if re.search(r"Y\d-", sg_name) or sg_name_study != study:
                     print("is a group", sg_name, sg_name_nogroup, sg_name_study, study)
                     print("gr", sg_groups_count)
-                    # Find how many groups of the same year have been dealt with already (BSc default, if for MSc)
-                    group_pattern = sg_name_nogroup+"-"
-                    if is_msc: 
+                    # Find how many groups of the same year have been dealt with already
+                    group_pattern = sg_name_nogroup+"-" # Pattern for BSc
+                    if is_msc:  # Make pattern for MSc
                         n_segments = 3 - mismatch_repaired
                         group_pattern = "-".join(sg_name_nogroup.split("-")[:n_segments])+"-"
                     group_number = sg_populated.dropna(axis=0).index.str.match(group_pattern).sum()
@@ -978,7 +979,7 @@ def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.Da
                 result_base = data_row["base"]
                 print(sg_name, " ",result_count)
 
-                # Stop loop if one match was found
+                # Stop loop of study_data_df.index if one match was found
                 matched = True
                 break   
                 
@@ -990,7 +991,7 @@ def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.Da
                 minor_count = len([sg for sg in sg_names_subset_minors if sg.startswith(minor_fac)])        # Count of minors in this faculty
                 study_data_fac_bscs = study_data_df[study_data_df.index.str.startswith(minor_fac+"-BSc")]   # Subset of BSc's at this faculty
 
-                # Same equation as above to find the Y3 student count at all these BSc's
+                # Same equation as above to find the total Y3 student count at all these BSc's
                 fac_cap_Y3 = (study_data_fac_bscs["count_tot"].sum() - study_data_fac_bscs["count_y1"].sum()) / (study_data_fac_bscs["years"].iloc[0]-1)
                 fac_cap_Y3_intl = fac_cap_Y3 * study_data_fac_bscs["frac_intl"].mean()
 
@@ -1007,16 +1008,16 @@ def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.Da
                 sg_name_bridge = sg_name.replace("Applied-Physics", "AP")
                 sg_name_bridge = sg_name_bridge.replace("AE-BRIDG-HBO", "HBO-BRIDG-AE")
                 pattern_bridge = r"(.*(?:CONV-|BRIDG-|Bridge-).*(?:AM|CESE|ME|BME|CS|CS\/DSAIT|DSAIT|MSE|MT|OE|RO|SC|AP))(-.+)"
-                sg_name_bridge = re.sub(pattern_bridge, r"\1", sg_name_bridge)   # \1: including study, \2: segments thereafter
+                sg_name_bridge = re.sub(pattern_bridge, r"\1", sg_name_bridge)   # \1: including study, \2: segments thereafter (remove \2)
                 sg_name_bridge = sg_name_bridge.replace("OE", "ODE")        # Some elements have to be matched against study_data
                 sg_name_bridge = sg_name_bridge.replace("CIE", "CE")        # Some elements have to be matched against study_data
                 sg_name_bridge = sg_name_bridge.replace("CS/DSAIT", "CS")   # Must be mapped to one MSc, both have similar count_y1
 
                 # Find corresponding MSc programme in the data
-                bridge_msc = sg_name_bridge.split("-")[-1]  # The corresponding MSc is in the last segment
+                bridge_msc = sg_name_bridge.split("-")[-1]  # The corresponding MSc is shown in the last segment
                 study_data_bridge_msc = study_data_df[study_data_df.index.str.endswith("MSc-"+bridge_msc)].iloc[0]
 
-                # Assumption: the same ratio of bridging vs. msc capacity holds as for AE, where exact data exists
+                # Assumption: the same ratio of bridging vs. MSc capacity (~7%) holds as for AE, where exact data exists
                 result_count = round(0.07 * study_data_bridge_msc["count_y1"])  # Rounding since this is a rough estimate
                 result_intl = result_count * study_data_bridge_msc["frac_intl"]
                 result_base = study_data_bridge_msc["base"]
