@@ -9,8 +9,7 @@ Other conventions:
 """
 
 # IMPORTS
-# import numpy as np
-from matplotlib.pylab import Any
+from typing import Any
 import pandas as pd
 from datetime import datetime, timedelta, time, date
 import re
@@ -797,7 +796,8 @@ def create_daily_timetables(df:pd.DataFrame, time_exceptions_df:pd.DataFrame) ->
     # Get all unique student groups, exploding ensures subsets are opened
     df_studentgroups = df["Student set(s) cleaned"].str.split(", ").explode().unique()
 
-    for d in df_dates:  # Per unique date in the data
+    print("\n", "Iterating through the days in the data to create timetables:")
+    for d in tqdm(df_dates):  # Per unique date in the data
         df_dayfiltered = df[(df["Start Datetime"].dt.date == d)] # Get subset of events happening on day d
 
         # Initialise DataFrame stucture for day d
@@ -814,6 +814,8 @@ def create_daily_timetables(df:pd.DataFrame, time_exceptions_df:pd.DataFrame) ->
             time_start = event["Start Datetime"]
             time_end = event["End Datetime"]
             event_type = event["Type"]
+
+            if pd.isna(event_type): event_type = "Lecture"  # Overwrite blank types (happens rarely, mostly just one online course)
 
             assert time_start.date() == time_end.date(), (f"Events must start and end on the same date, got "
                                                           f"{time_start.date()} and {time_end.date()}.")
@@ -836,6 +838,227 @@ def create_daily_timetables(df:pd.DataFrame, time_exceptions_df:pd.DataFrame) ->
         schedule_df.at[d, "schedule"] = timeline_df
 
     return schedule_df
+
+
+def bresenham_size(N:int, k:int, i:int) -> int:
+    """Function to generate group size when a population of N students has to be split in k groups
+    while preserving the total. Using Bresenham's line algorithm, what would have been the total remainder
+    after the floor division N//k is distributed by adding 1 wherever best fit to keep the cumulative as
+    close to iN/k as possible.
+    Follows this implementation: https://www.pixelbeat.org/docs/bresenham-distribution/
+
+    Args:
+        N (int): total size of a student programme year
+        k (int): number of groups in the same student programme year
+        i (int): group number (zero-indexed)
+
+    Returns:
+        int: the Bresenham-distributed group size of group i 
+    """
+
+    assert i < k, ("i must be smaller than the number of groups k (i is zero-indexed)")
+
+    target_current = i*N // k   # Amount of students that should be placed up to group i
+    target_next = (i+1)*N // k  # Similarly, for group i+1
+    group_size = target_next - target_current   # The current group gets the difference thereof
+
+    return group_size
+
+
+def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.DataFrame:
+    """Populate each student group with an estimation of its number of (international) students and 
+    base building. For each year, it will either take the number of first-year students, or calculate
+    the count assuming the total number of students minus first-years is equally distributed over 
+    remaining years. For each group in the year, it will use Bresenham's line algorithm to allocate
+    students. For minor programmes, the capacities of the faculty's third-year BSc programmes is used. 
+    For bridging groups, properties are inherited from the parent study.
+    
+    Args:
+        study_data_path (str): file path to a CSV of demographics data of each study programme
+        sg_names (pd.DataFrame): data structure including all student group names in the data
+
+    Returns:
+        pd.DataFrame: data structure with, per student group name, the amount of students (int), 
+        estimated amount of international students (int), and the group's base building number (str)
+    """
+    
+    # Initialise output
+    sg_populated = pd.DataFrame(index=sg_names, columns=["Amount", "Amount_international", "Base"])
+
+    # Load the study programme data, not yet on actual student group level
+    study_data_df = pd.read_csv(study_data_path, comment="#")
+    study_data_df.set_index("study", inplace=True)
+
+    # Data structures with all minors, and all bridging (or similar) programmes
+    sg_names_subset_minors = sg_names[sg_names.str.contains(r"[^(Bsc)]-M(?:-|\d+)", regex=True)]
+    sg_names_subset_bridge = sg_names[sg_names.str.contains(r"CONV-|BRIDG-|Bridge-", regex=True)]
+
+    # Loop through all existing student groups
+    print("\n", "Iterating through the unique student groups to populate them:")
+    for sg_name in tqdm(sg_names): 
+        # Reduce group name down to patterns which are searchable
+        group_match = re.search(r".*?-Y\d", sg_name)    # Match until first instance of -Y#
+        sg_name_nogroup = group_match.group(0) if group_match else sg_name  # Leaves anything up to (...)-Y# (inclusive)
+        sg_name_study = re.split(r"-[Y]\d", sg_name_nogroup)[0]  # Leaves only (faculty) and study
+
+        matched = False             # Tracker of whether sg_name_study is matched with a study in the data
+        is_msc = "MSc" in sg_name   # Boolean for determining if the group belongs to an MSc
+
+        # Exceptions: match study names to what is in study_data
+        # This only changes the name used locally in this function, not the display name in the output
+        match sg_name_study:
+            case "KT-BSc": sg_name_study = "ME-BSc-KT"
+            case "CEG-BSc-CIE": sg_name_study = "CEG-BSc-CE"
+            case "TN-BSc": sg_name_study = "AS-BSc-TN"
+            case "AE-BSc": sg_name_study = "AE-BSc-AE"
+            case "BK-BSc": sg_name_study = "BK-BSc-BK"
+            case "IDE-BSc": sg_name_study = "IDE-BSc-IDE"
+            case "TPM-BSc": sg_name_study = "TPM-BSc-TPM"
+            case "LST-BSc": sg_name_study = "AS-BSc-LST"
+            case "AE-BSc-M2": sg_name_study = "AE-BSc-AE"
+        # For the cases where there are more than one mismatch for the same study (varies what follows the values in the left col.):
+        mismatch_repair = [["EE-MSc", "EEMCS-MSc-EE"],
+                           ["SE-MSc", "AS-MSc-SEC"],
+                           ["TM-MSc", "ME-MSc-TM"],
+                           ["AE-MSc", "AE-MSc-AE"],
+                           ["AP-MSc", "AS-MSc-AP"],
+                           ["CEG-MSc-EE", "CEG-MSc-ENV"],
+                           ["CEG-MSc-JAG", "CEG-MSc-AG"],
+                           ["ME-MSc-ROB", "ME-MSc-RO"],
+                           ["TPM-MSc-EP-", "TPM-MSc-EPA-"],
+                           ["ME-MSc-TM-II-Y1-Gr", "ME-MSc-TM-Y1-GrII"],
+                           ["ME-MSc-TM-SS-Y1-Gr", "ME-MSc-TM-Y1-GrSS"]]
+        mismatch_repaired = False   # Tracker which also shows if the MSc study is denoted by 2 or 3 segments before repairing mismatch 
+        for old, new in mismatch_repair:
+            if sg_name_study.startswith(old): 
+                sg_name_study = sg_name_study.replace(old, new)
+                mismatch_repaired = True
+        
+        # After this point in the code, the sg_name_study of all groups contains 3 segments or begins with a given structure 
+        # of 3 segments FACULTY-[BSc/MSc]-DEGREE
+        # Though when counting groups, the old format (pre-repair) has to be searched with
+
+        # Count how many groups are part of the same year (how many groups in total have the same sg_name_nogroup)
+        # AE-BSc-Y1-Gr1 should be counted, but not AE-Bsc-Y1 as that's the umbrella (thus checking for "-" after Y\d)
+        sg_groups_count = len([sg for sg in sg_names if sg_name_nogroup+"-" in sg])
+        if is_msc:  # The above works for BSc, but not MSc, since the format there is less uniform
+            n_segments = 3 - mismatch_repaired  # Use first 2 segments if mismatched name, otherwise 3
+            sg_groups_count = len([sg for sg in sg_names if "-".join(sg_name_nogroup.split("-")[:n_segments])+"-" in sg])
+
+        for study in study_data_df.index:   # Loop through the studies in the study data
+            # If the group's study matches one of the ones in the study data ("or" part for MSc studies)
+            if sg_name_study == study or "-".join(sg_name_study.split("-")[:3]) == study:  
+
+                data_row = study_data_df.loc[study] # Store the row in the data for easier access
+
+                # If 1st-year, use that data as amount of students, otherwise calculate number of students
+                # It has been checked that for the groups where no other if's trigger, count_y1 is also the expected correct value
+                # e.g. AS-MSc-NB is used for common first-year MSc courses, so this should take count_y1, not count_tot
+                result_count = data_row["count_y1"]
+
+                if sg_name_nogroup[-2:] in ["Y2", "Y3"]:
+                    # Assumption: #studs-in-Y2+ equals #total minus #studs-in-Y1, all over #years-in-the-programme - 1
+                    # Should OVERestimate the population of a group due to students finishing in 4+ years too
+                    if data_row["count_tot"] > 0:   # Some studies do not have this information; then assume Y1=Y2=Y3 (=count_y1 above)
+                        result_count = (data_row["count_tot"] - data_row["count_y1"]) / (data_row["years"]-1)
+
+                # Estimate number of international students
+                result_intl = result_count * data_row["frac_intl"]
+
+                # If the student group is a GROUP (so there is something after Y# or there are different segments than
+                # what is in study_data; the latter for MSc), then it should take the distributed values from the parent group.
+                # Assumption: Then divide the amount of students in that year "equally" over the groups using Bresenham's line alg.
+                if re.search(r"Y\d-", sg_name) or sg_name_study != study:
+                    # Find how many groups of the same year have been dealt with already
+                    group_pattern = sg_name_nogroup+"-" # Pattern for BSc
+                    if is_msc:  # Make pattern for MSc
+                        n_segments = 3 - mismatch_repaired
+                        group_pattern = "-".join(sg_name_nogroup.split("-")[:n_segments])+"-"
+                    group_number = sg_populated.dropna(axis=0).index.str.match(group_pattern).sum()
+
+                    # Populate groups using Bresenham's line algorithm, which unlike simple floor-division
+                    # ensures that no students are left out after partitioning the year in groups
+                    result_count = bresenham_size(result_count, sg_groups_count, int(group_number))
+                    result_intl = bresenham_size(result_intl, sg_groups_count, int(group_number))
+                
+                result_base = data_row["base"]  # Assign base building
+
+                # Stop loop of study_data_df.index if one match was found
+                matched = True
+                break   
+                
+        if not matched: # Bridging/convergence and minor programmes do not have a match in the study data (also deals with niche cases)
+            # Check if minor
+            # Assumption: student capacity across all minors of a BSc = student capacity across the faculty's Y3 BSc programmes
+            if sg_name in sg_names_subset_minors:
+                minor_fac = sg_name.split("-")[0]   # Faculty is shown in the first segment
+                minor_count = len([sg for sg in sg_names_subset_minors if sg.startswith(minor_fac)])        # Count of minors in this faculty
+                study_data_fac_bscs = study_data_df[study_data_df.index.str.startswith(minor_fac+"-BSc")]   # Subset of BSc's at this faculty
+
+                # Same equation as earlier to find the total Y3 student count at all these BSc's
+                fac_cap_Y3 = (study_data_fac_bscs["count_tot"].sum() - study_data_fac_bscs["count_y1"].sum()) / (study_data_fac_bscs["years"].iloc[0]-1)
+                fac_cap_Y3_intl = fac_cap_Y3 * study_data_fac_bscs["frac_intl"].mean()
+
+                # minor_count is relatively low, so the loss of floor division compared to Bresenham is low
+                result_count = fac_cap_Y3 // minor_count
+                result_intl = fac_cap_Y3_intl // minor_count
+                result_base = study_data_fac_bscs["base"].mode()[0]   # Take most common base as the minor's base
+
+            # Check if bridging/convergence
+            # Assumption: capacity of each (sub) bridging/convergence equals a percentage of the capacity of the corresponding MSc
+            elif sg_name in sg_names_subset_bridge:
+                # First ensure that the MSc study abbreviation is the last segment, i.e., remove trailing BSc or secondary school type
+                # Only making changes to the local name, still using the original name in the output
+                sg_name_bridge = sg_name.replace("Applied-Physics", "AP")
+                sg_name_bridge = sg_name_bridge.replace("AE-BRIDG-HBO", "HBO-BRIDG-AE")
+                pattern_bridge = r"(.*(?:CONV-|BRIDG-|Bridge-).*(?:AM|CESE|ME|BME|CS|CS\/DSAIT|DSAIT|MSE|MT|OE|RO|SC|AP))(-.+)"
+                sg_name_bridge = re.sub(pattern_bridge, r"\1", sg_name_bridge)   # \1: including study, \2: segments thereafter (remove \2)
+                sg_name_bridge = sg_name_bridge.replace("OE", "ODE")        # Some elements have to be matched against study_data
+                sg_name_bridge = sg_name_bridge.replace("CIE", "CE")        # Some elements have to be matched against study_data
+                sg_name_bridge = sg_name_bridge.replace("CS/DSAIT", "CS")   # Must be mapped to one MSc, both have similar count_y1
+
+                # Find corresponding MSc programme in the data
+                bridge_msc = sg_name_bridge.split("-")[-1]  # The corresponding MSc is shown in the last segment
+                study_data_bridge_msc = study_data_df[study_data_df.index.str.endswith("MSc-"+bridge_msc)].iloc[0]
+
+                # Assumption: the same ratio of bridging vs. MSc capacity (~7%) holds as for AE, where exact data exists
+                result_count = round(0.07 * study_data_bridge_msc["count_y1"])  # Rounding since this is a rough estimate
+                result_intl = result_count * study_data_bridge_msc["frac_intl"]
+                result_base = study_data_bridge_msc["base"]
+
+            else:   # Not minor or bridging/convergence
+                if sg_name.startswith("BK-MSc"):    # There are 100 BK-MSc groups with an abnormal naming order
+                    n_erroneous = 100
+                    study_data_subset = study_data_df[study_data_df.index.str.startswith("BK-MSc")]
+                    result_count = study_data_subset["count_tot"].sum() / n_erroneous   # Distribute total count of all MScs
+                    result_intl = result_count * study_data_subset["frac_intl"].mean()
+                    result_base = study_data_subset["base"].mode()[0]
+
+                elif sg_name.startswith("BK-BSc"):  # There are 7 BK-BSc groups with an abnormal naming order (all Y2)
+                    n_erroneous = 7
+                    study_data_subset = study_data_df[study_data_df.index.str.startswith("BK-BSc")].iloc[0]
+                    result_count = (study_data_subset["count_tot"] - study_data_subset["count_y1"]) / (study_data_subset["years"]-1) / n_erroneous
+                    result_intl = result_count * study_data_subset["frac_intl"]
+                    result_base = study_data_subset["base"]
+
+                elif sg_name.startswith("TPM-MSc-EP-Y2"):   # There are 8 such groups
+                    n_erroneous = 8
+                    study_data_subset = study_data_df[study_data_df.index.str.startswith("TPM-MSc-EPA")].iloc[0]
+                    result_count = (study_data_subset["count_tot"] - study_data_subset["count_y1"]) / (study_data_subset["years"]-1) / n_erroneous
+                    result_intl = result_count * study_data_subset["frac_intl"]
+                    result_base = study_data_subset["base"]
+
+                else:   # Default case for the remaining 4 out of 869 groups
+                    result_count = 20   # Estimated average group size
+                    result_intl = 20 * 0.282    # Using average frac_intl for TU Delft
+                    result_base = 0
+
+        # Save populated groups
+        sg_populated.at[sg_name, "Amount"] = int(result_count)
+        sg_populated.at[sg_name, "Amount_international"] = int(result_intl)
+        sg_populated.at[sg_name, "Base"] = str(result_base)
+    
+    return sg_populated
 
 
 def generate_ODT_pairs(input_df:pd.DataFrame) -> pd.DataFrame:
@@ -1241,37 +1464,38 @@ if __name__ == "__main__":
     ## Test the code here! but remove before committing to main
     # create_tt_from_daily("code/files/daily_dienstregeling.csv", datetime(2026,11,9), datetime(2027,1,29)).to_pickle("code/files/tram_q2_schedule.pkl")
     debug = True
-
-    # DataFrame of how certain exceptional event types should be adapted in the timetable (unit: minutes)
-    # Will check if the event type contains these "type"s. Name does not have to match start to end, just be
-    # generalizable (like "exam" which is not a used type, but a word that appears in multiple variations)
-    time_exceptions = [["exam", -15, 0],        # Students often show up early for exams, but can stay entire time
-                       ["lecture", 0, -15],     # Lectures are done 15 minutes before indicated
-                       ["colstructie", 0, -15], # assumed = to lectures 
-                       ["seminar", 0, -15],     # assumed = to lectures 
-                       ["exercise class", 0, -15], # assumed = to lectures 
-                       ["project", 0, -15],     # assumed = to lectures 
-                       ["practicum", 0, -15],   # assumed = to lectures 
-                       ["werkcollege", 0, -15], # assumed = to lectures 
-                       ["computer practical", 0, -15] # assumed = to lectures 
-                       ]
-    time_exceptions_df = pd.DataFrame(time_exceptions, columns=["type", "delta_start", "delta_end"])   
+    saving = False
+    
+    
+    ### Module 1 (Frank)
+    df_filtered = timetable([f"datasets/All_{i}_csv.csv" for i in range(1, 9)])
+    if saving: df_filtered.to_csv("output_data/MyTimetable_cleaned.csv")
 
 
-    # Frank
-    df_filtered = timetable([f"code/files/All_{i}_csv.csv" for i in range(1, 9)])
-    #df_filtered.to_csv("testing_mod1.csv")
+    ### Module 2 (Simonas)
+    # DataFrame of how certain exceptional event types should be adapted in the timetable (unit: minutes) 
+    time_exceptions_df = pd.read_csv("datasets/time_exceptions.csv", comment="#")
 
-    # Simonas
+    # Create timetables from Module 1 output
     student_timetables_df = create_daily_timetables(df_filtered, time_exceptions_df)
-    #test_date = date(2027, 1, 25)
-    #student_timetables_df.at[test_date, "schedule"].to_csv("testing_mod1and2_"+str(test_date)+".csv")
+    if saving:
+        with pd.ExcelWriter("output_data/daily_timetables.xlsx") as writer:
+            print("\n", "Saving the daily timetables:")
+            for d in tqdm(student_timetables_df.index):
+                student_timetables_df.at[d, "schedule"].to_excel(writer, sheet_name=d.strftime("%Y-%m-%d"))
 
-    # Laad de pickle file in
-    # ODT_pairs = generate_ODT_pairs(student_timetables_df)
-    # ODT_pairs.to_pickle("code/files/ODT_pairs.pkl")
+    # Populate student groups
+    student_groups_names = student_timetables_df.iat[0,0].columns
+    student_groups_df = populate_student_groups("datasets/study_data.csv", student_groups_names)
+    if saving: student_groups_df.to_csv("output_data/student_groups.csv")
+    
 
-    ODT_pairs = pd.read_pickle("code/files/ODT_pairs.pkl")
+    #TODO for Twan, Gijs, and Dani: ensure your datasets are in the dataset folder and outputs are either in output_data or output_figures -Simonas
+    
+    ### Module 3 (Twan)
+    ODT_pairs = generate_ODT_pairs(student_timetables_df)
+    ODT_pairs.to_pickle("output_data/ODT_pairs.pkl")    # TODO Twan: consider a more readable format like CSV or XLSX -Simonas
+    #ODT_pairs = pd.read_pickle("output_data/ODT_pairs.pkl") 
 
     # tbs = create_busyness_schedule(tq22)
     tbs = read_timetable(pd.read_pickle("code/files/tram_q2_schedule_indexed.pkl"),ODT_pairs, group_df)
