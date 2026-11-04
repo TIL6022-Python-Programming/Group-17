@@ -11,10 +11,6 @@ dependencies:
   - testbook
   - matplotlib
   - chardet
-  - statsmodels
-  - seaborn
-  - plotly
-  - pydeck
-  - streamlit
   - nbconvert
   - tqdm
+  - openpyxl
