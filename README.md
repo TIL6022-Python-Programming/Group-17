@@ -4,7 +4,7 @@
 
 **6th of November, 2026**
 
-**Repository link:** <> **TODO: enter link AND MAKE REPO PUBLICLY AVAILABLE**
+**Repository link:** <> **TODO: enter link AND MAKE REPOSITORY PUBLICLY AVAILABLE **
 
 **Project Group 17**
 
