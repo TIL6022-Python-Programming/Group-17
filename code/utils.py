@@ -867,7 +867,8 @@ def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.Da
     base building. For each year, it will either take the number of first-year students, or calculate
     the count assuming the total number of students minus first-years is equally distributed over 
     remaining years. For each group in the year, it will use Bresenham's line algorithm to allocate
-    students. For bridging groups, properties are inherited from the parent study.
+    students. For minors, the capacities of the faculty's third-year BSc programmes is used. For bridging 
+    groups, properties are inherited from the parent study.
     
     Args:
         study_data_path (str): file path to a CSV of demographics data of each study programme
@@ -885,10 +886,16 @@ def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.Da
     study_data_df = pd.read_csv(study_data_path, comment="#")
     study_data_df.set_index("study", inplace=True)
 
+    # Data structures with all minors, and all bridging (or similar) programmes
+    sg_names_subset_minors = sg_names[sg_names.str.contains("-M(-|\d+)", regex=True)]
+    sg_names_subset_bridge = sg_names[sg_names.str.contains("CONV-|BRIDG-", regex=True)]
+
     # Loop through all existing student groups
     print("\n", "Iterating through the unique student groups to populate them:")
     for sg_name in tqdm(sg_names): 
-        sg_name_nogroup = re.split(r"-Gr[A-Z]*\d*", sg_name)[0]  # Leaves anything up to (...)-Y# (inclusive)
+        #sg_name_nogroup = re.split(r"-Gr[A-Z]*\d*", sg_name)[0]  # Leaves anything up to (...)-Y# (inclusive)
+        group_match = re.search(r".*?-Y\d", sg_name)    # Match until first instance of -Y#
+        sg_name_nogroup = group_match.group(0) if group_match else sg_name  # Leaves anything up to (...)-Y# (inclusive)
         sg_name_study = re.split(r"-[Y]\d", sg_name_nogroup)[0]  # Leaves only (faculty) and study
 
         matched = False     # Tracker of whether sg_name_study is matched with a study in the data
@@ -909,7 +916,6 @@ def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.Da
                            ["SE-MSc", "AS-MSc-SEC"],
                            ["TM-MSc", "ME-MSc-TM"],
                            ["AE-MSc", "AE-MSc-AE"],
-                           ["BK-MSc", "BK-MSc"],    # redundant, but helps overcome weird group names TODO: fix
                            ["ME-MSc-TM-II-Y1-Gr", "ME-MSc-TM-Y1-GrII"],
                            ["ME-MSc-TM-SS-Y1-Gr", "ME-MSc-TM-Y1-GrSS"]]
         
@@ -953,12 +959,14 @@ def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.Da
                 # If the student group is a GROUP (so there is something after Y#):
                 # Assumption: Then divide the amount of students in that year over the groups using Bresenham's line alg.
                 # ("or" part for MSc studies - an sg_name is not a group if last segment of sg_name equals 3rd of sg_name_study)
-                if re.search(r"Y\d-", sg_name) or sg_name_study != study:
-                    print("is a group", sg_name, sg_name_study, study)
+                if re.search(r"Y\d-", sg_name) or sg_name_study != study:   # TODO: explain in comments
+                    print("is a group", sg_name, sg_name_nogroup, sg_name_study, study)
                     print("gr", sg_groups_count)
                     # Find how many groups of the same year have been dealt with already (BSc default, if for MSc)
                     group_pattern = sg_name_nogroup+"-"
-                    if is_msc: group_pattern = "-".join(sg_name_study.split("-")[:3])+"-"
+                    if is_msc: 
+                        n_segments = 3 - mismatch_repaired
+                        group_pattern = "-".join(sg_name_nogroup.split("-")[:n_segments])+"-"
                     group_number = sg_populated.dropna(axis=0).index.str.match(group_pattern).sum()
 
                     # Populate groups using Bresenham's line algorithm, which unlike simple floor-division
@@ -979,9 +987,48 @@ def populate_student_groups(study_data_path:str, sg_names:pd.DataFrame) -> pd.Da
             result_intl = 1
             result_base = 0
 
-            #check if minor
+            # Check if minor
+            # Assumption: student capacity across all minors of a BSc = student capacity across the faculty's Y3 BSc programmes
+            if sg_name in sg_names_subset_minors:
+                #minor_fac = sg_name.split("-")[0]   # Faculty is shown in the first segment
+                #minor_count = len([sg for sg in sg_names_subset_minors if sg.startswith(minor_fac)])  # Count of minors in this faculty
+                #fac_bachelors = study_data_df[study_data_df["study"].str.startswith(minor_fac+"-BSc")]# Subset of BSc's at this faculty
 
-            #check if bridge/trans
+                # Same equation as above to find the Y3 student count at all these BSc's
+                #fac_cap_Y3 = (fac_bachelors["count_tot"].sum() - fac_bachelors["count_tot"].sum()) / fac_bachelors["years"][0]
+                #fac_cap_Y3_intl = fac_cap_Y3 * fac_bachelors["frac_intl"].mean()
+
+                # minor_count is relatively low, so the loss of floor division compared to Bresenham is low
+                #result_count = fac_cap_Y3 // minor_count
+                #result_intl = fac_cap_Y3_intl // minor_count
+                #result_base = fac_bachelors["base"].mode()[0]   # Take most common base as the minor's base¨
+                result_count = 1000
+                result_intl = 1000
+                result_base = 1000
+
+            # Check if bridge/convergence
+            # Assumption: bridging/convergence capacity equals a percentage of the capacity of the corresponding MSc
+            elif sg_name in sg_names_subset_bridge:
+                # First ensure that the MSc study abbreviation is the last segment - only making changes to the local name
+                #sg_name_bridge = sg_name.replace("Applied-Physics", "AP")
+                #sg_name_bridge = sg_name_bridge.replace("AE-BRIDG-HBO", "HBO-BRIDG-AE")
+                #pattern_bridge = r"(.*(?:CONV-|BRIDG-).*(?:AM|CESE|ME|BME|CS|CS\/DSAIT|DSAIT|MSE|MT|OE|RO|SC))(-.+)"
+                #sg_name_bridge = re.sub(pattern_bridge, r"\1", sg_name_bridge)   # \1: including study, \2: segments thereafter
+                #sg_name_bridge = sg_name_bridge.replace("OE", "ODE")
+                #bridge_msc = sg_name_bridge.split("-")[-1]
+
+                #study_data_bridge_msc = study_data_df[study_data_df["study"].str.endswith("MSc-"+bridge_msc)]
+
+                #result_count = 0.07 * study_data_bridge_msc["count_y1"] # TODO: make variable?
+                #result_intl = result_count * study_data_bridge_msc["frac_intl"]
+                #result_base = study_data_bridge_msc["base"]
+                
+                result_count = 2000
+                result_intl = 2000
+                result_base = 2000
+
+
+            
             """
             # Bridging students inherit certain percantage of parents' values
             if re.search(r"BRIDG-|TRANS-", sg_name):
