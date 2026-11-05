@@ -73,6 +73,10 @@ if __name__ == "__main__":
     student_groups_df = populate_student_groups("datasets/study_data.csv", student_groups_names)
     if saving: student_groups_df.to_csv("output_data/student_groups.csv")
 
+
+    #TODO for Twan, Gijs, and Dani: ensure your datasets are in the dataset folder and outputs are either in output_data or output_figures -Simonas
+
+
     ### Module 3: Create Student ODT sets
     ODT_pairs = generate_ODT_pairs(student_timetables_df)
     if saving: ODT_pairs.to_csv("output_data/ODT_pairs.csv")
