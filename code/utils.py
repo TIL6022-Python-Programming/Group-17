@@ -1066,7 +1066,8 @@ def generate_ODT_pairs(input_df:pd.DataFrame) -> pd.DataFrame:
     trips = []
 
     # 1. Doorloop elke dag in de hoofd-DataFrame
-    for _, row in input_df.iterrows():
+    print("Iterating over all the days in the quarter")
+    for _, row in tqdm(input_df.iterrows()):
         # Haal de agenda van de betreffende dag op
         agenda_df = row['schedule']  # De dagagenda
         
@@ -1363,7 +1364,7 @@ def tram_choice(possible_trams: pd.DataFrame) -> dict[str, float]:
     Returns:
         dict[str, float]:
     """
-    # ToDo: Add logic that determines which trams are taken. Right now it just takes the latest available (should also be the first available if it is departing)
+    #ToDo: Add logic that determines which trams are taken. Right now it just takes the latest available (should also be the first available if it is departing)
     if possible_trams.empty:
         return {"20261109S01": 0} ## ToDo: very butch solution to no trams possible. Fix in choice logic
     else:
@@ -1376,7 +1377,7 @@ def tram_choice(possible_trams: pd.DataFrame) -> dict[str, float]:
         }
     return result
 
-def read_timetable(tram_schedule: pd.DataFrame, odt: pd.DataFrame, groups: pd.DataFrame) -> pd.DataFrame:
+def read_student_timetable_populate_trams(tram_schedule: pd.DataFrame, odt: pd.DataFrame, groups: pd.DataFrame) -> pd.DataFrame:
     """Main logic. Iterates over rows in odt and per row adds no. of passengers (dependent on groups) to tram_schedule_busyness
 
     Args:
@@ -1390,6 +1391,7 @@ def read_timetable(tram_schedule: pd.DataFrame, odt: pd.DataFrame, groups: pd.Da
     tram_schedule_busyness = create_busyness_schedule(tram_schedule)
 
     # Iterate over each row in the timetable, adding values to the occupancy each time
+    print("Adding the students to the trams")
     for _, row in tqdm(odt.iterrows(), total = odt.shape[0]):
         # Find origin and destination and couple this to the tramstop
         try:
@@ -1498,5 +1500,5 @@ if __name__ == "__main__":
     #ODT_pairs = pd.read_pickle("output_data/ODT_pairs.pkl") 
 
     # tbs = create_busyness_schedule(tq22)
-    tbs = read_timetable(pd.read_pickle("code/files/tram_q2_schedule_indexed.pkl"),ODT_pairs, group_df)
-    tbs.to_csv("code/files/tram_q2_occupancy_initial_results.pkl")
+    tbs = read_student_timetable_populate_trams(pd.read_pickle("datasets/tram_q2_schedule_indexed.pkl"),ODT_pairs, group_df)
+    if saving: tbs.to_csv("output_data/tram_q2_occupancy_initial_results.pkl")
