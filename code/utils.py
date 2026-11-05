@@ -1094,7 +1094,7 @@ def generate_ODT_pairs(input_df:pd.DataFrame) -> pd.DataFrame:
                         trips.append({
                             'Origin (O)': '0', # Huis
                             'Destination (D)': building,
-                            'Departuretime (Ot)': slot - pd.Timedelta(minutes=30), # Voorbeeld: 30 min reistijd
+                            'Departuretime (Ot)': slot - pd.Timedelta(minutes=60), # Voorbeeld: 60 min reistijd
                             'Arrivaltime (Dt)': slot,                              # Starttijd van eerste activiteit van de dag
                             'Studentgroup (Sg)': group_name
                         })
@@ -1125,7 +1125,7 @@ def generate_ODT_pairs(input_df:pd.DataFrame) -> pd.DataFrame:
                     'Origin (O)': origin_building,
                     'Destination (D)': '0', #Huis
                     'Departuretime (Ot)': departure_time,                 # Tijdstip dat de laatste les eindigde
-                    'Arrivaltime (Dt)': departure_time + pd.Timedelta(minutes=30), # Aankomst thuis (+30 min reistijd, voorbeeld, dit is uiteindelijk niet relevant)
+                    'Arrivaltime (Dt)': departure_time + pd.Timedelta(minutes=60), # Aankomst thuis (+60 min reistijd, voorbeeld, dit is uiteindelijk niet relevant)
                     'Studentgroup (Sg)': group_name
                 })
 
@@ -1279,16 +1279,6 @@ Step 2: from time, assume embarkation / disembarkation at certain place in timet
 Step 3: Logic that gets this data (what form?) and the tram schedule and appends busyness at tram at each station between O and D.
 """
 
-# The code below is placeholder for what Twan will generate!
-ODT_DF = pd.DataFrame([[0,8,None,datetime(2026,11,9,8,45),"group1"],
-                       [36,0,datetime(2026,11,9,10,30),None,"group2"],
-                       [0,64,None,datetime(2026,11,9,8,45),"group3"],
-                       [8,36,datetime(2026,11,9,8,30),datetime(2026,11,9,8,45),"group1"]], columns=["Origin (O)", "Destination (D)","Departuretime (Ot)", "Arrivaltime (Dt)", "Studentgroup (Sg)"])
-
-GROUP_DF = pd.DataFrame([["group1", 60],["group2", 5], ["group3", 20], ["group4",2]], columns=["Group", "Amount"])
-group_df = GROUP_DF.set_index("Group")
-# -----------------------------------------------------------------------------------
-
 leg_dict = {
     "Station": "Station-Zuidpoort Pax",
     "Zuidpoort": "Zuidpoort-Julianalaan Pax",
@@ -1411,12 +1401,14 @@ def read_student_timetable_populate_trams(tram_schedule: pd.DataFrame, odt: pd.D
 
     # Iterate over each row in the timetable, adding values to the occupancy each time
     print("\n", "Adding the students to the trams:")
-    for _, row in tqdm(odt.iterrows(), total = odt.shape[0]):
+    for _, row in odt.iterrows():#, total = odt.shape[0]):
+        if row["Arrivaltime (Dt)"] < datetime(2026,11,9):
+            continue
         # Find origin and destination and couple this to the tramstop
         try:
             origin_tramstop, destination_tramstop = od_dict[int(row["Origin (O)"])], od_dict[int(row["Destination (D)"])]
         except KeyError:
-            # print(f"Building {row["Origin (O)"]} not yet in od_dict")
+            print(f"Building {row["Origin (O)"]} not yet in od_dict")
             continue
         # Also read departure time, arrival time and the relevant group
         departure_time, arrival_time = row["Departuretime (Ot)"], row["Arrivaltime (Dt)"]
@@ -1435,6 +1427,7 @@ def read_student_timetable_populate_trams(tram_schedule: pd.DataFrame, odt: pd.D
                                     destination_tramstop,
                                     arrival_time,
                                     direction)
+        print(f"At row: {row}\nCurrently possible trams: {possible_trams}")
         # Choice behaviour: which tram do people take? This results in a dictionary 
         #   with all tram indices and the fraction of people from the current group taking it
         tram_frac_dict, people_frac = tram_choice(possible_trams, group)
@@ -1484,18 +1477,6 @@ def create_busyness_schedule(schedule: pd.DataFrame) -> pd.DataFrame:
 if __name__ == "__main__":
     ## Test the code here! but remove before committing to main
     ...
-
-    # Test block choice modelling:
-    possible_trams_test = find_trams(pd.read_pickle("datasets/tram_q2_schedule_indexed.pkl").drop_duplicates(), 
-               "Mekelpark", datetime(2026,11,9,7,20), "Station", datetime(2026,11,9,23,59), "north")
-    fractions, fraction = tram_choice(possible_trams_test, "AE-MSc-ASM")
-    print(fractions, fraction)
-    ## Quick id of which studies are included
-    # sgd_test = pd.read_csv("output_data/student_groups.csv", index_col=0)
-    # study_list = []
-    # for i in sgd_test.index:
-    #     study_list.append(i.split("-")[0])
-    # print(set(study_list))
 
     # TODO remove duplicates from tram schedule
 
