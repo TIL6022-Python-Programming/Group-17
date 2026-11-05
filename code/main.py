@@ -74,7 +74,7 @@ if __name__ == "__main__":
     if saving: student_groups_df.to_csv("output_data/student_groups.csv")
 
 
-    #TODO for Twan, Gijs, and Dani: ensure your datasets are in the dataset folder and outputs are either in output_data or output_figures -Simonas
+    #TODO for Twan and Dani: ensure your datasets are in the dataset folder and outputs are either in output_data or output_figures -Simonas
 
 
     ### Module 3: Create Student ODT sets
@@ -86,6 +86,6 @@ if __name__ == "__main__":
     # then populating it according to which trams are available to people.
 
     ### Module 5: Compute Load per Tram and Segment
-    tram_schedule = pd.read_pickle("datasets/tram_q2_schedule_indexed.pkl")
+    tram_schedule = pd.read_pickle("datasets/tram_q2_schedule_indexed.pkl").drop_duplicates()
     tbs = read_student_timetable_populate_trams(tram_schedule, ODT_pairs, student_groups_df)
     if saving: tbs.to_csv("output_data/tram_q2_occupancy_initial_results.csv")

@@ -10,6 +10,7 @@ Other conventions:
 
 # IMPORTS
 from typing import Any
+import math
 import pandas as pd
 from datetime import datetime, timedelta, time, date
 import re
@@ -1066,8 +1067,8 @@ def generate_ODT_pairs(input_df:pd.DataFrame) -> pd.DataFrame:
     trips = []
 
     # 1. Doorloop elke dag in de hoofd-DataFrame
-    print("Iterating over all the days in the quarter")
-    for _, row in tqdm(input_df.iterrows()):
+    print("\n", "Iterating over all the days in the quarter and generate ODT pairs:")
+    for _, row in tqdm(input_df.iterrows(), total = input_df.shape[0]):
         # Haal de agenda van de betreffende dag op
         agenda_df = row['schedule']  # De dagagenda
         
@@ -1346,16 +1347,15 @@ def find_trams(tram_schedule_df: pd.DataFrame,
     """
     arr_trams = tram_schedule_df[(tram_schedule_df[destination] < arr_time) * (tram_schedule_df["Direction"] == direction)]
     dest_trams = tram_schedule_df[(tram_schedule_df[origin] > dep_time) * (tram_schedule_df["Direction"] == direction)]
-    
     if arr_trams.empty:
-        possible_trams = dest_trams
+        possible_trams = dest_trams.sort_index()
     elif dest_trams.empty:
-        possible_trams = arr_trams
+        possible_trams = arr_trams.sort_index(ascending=False)
     else:
-        possible_trams = pd.merge(arr_trams.reset_index(), dest_trams.reset_index()).set_index("ID")
+        possible_trams = pd.merge(arr_trams.reset_index(), dest_trams.reset_index()).set_index("ID").sort_index(ascending=False if direction == "south" else True)
     return possible_trams
 
-def tram_choice(possible_trams: pd.DataFrame) -> dict[str, float]:
+def tram_choice(possible_trams: pd.DataFrame, group: str) -> tuple[dict[str, float], float]:
     """Placeholder for choice behaviour modeling, currently takes latest available tram
 
     Args:
@@ -1364,18 +1364,37 @@ def tram_choice(possible_trams: pd.DataFrame) -> dict[str, float]:
     Returns:
         dict[str, float]:
     """
+
+    #ASSUMPTION
+    preferential_arrival_time_fraction = [0.25, 0.5, 0.25] #25% takes the latest tram, 50% the one before, and 25% the one before that
     #ToDo: Add logic that determines which trams are taken. Right now it just takes the latest available (should also be the first available if it is departing)
     if possible_trams.empty:
-        return {"20261109S01": 0} ## ToDo: very butch solution to no trams possible. Fix in choice logic
+        result = {"20261109S01": 0}  ## TODO: very butch solution to no trams possible. Fix in choice logic
+    # elif possible_trams.shape[0] == 1:
+    #     index = possible_trams.sort_index().index[-1]
+    #     fraction = 1.0
     else:
-        index = possible_trams.sort_index().index[-1]
-        fraction = 1.0
+        no_possibilities = possible_trams.shape[0]
+        indexes = possible_trams.index
 
-        # ToDo: Still need to think about how to go about iterating this if theres multiple choices
-        result = {
-            index: fraction
-        }
-    return result
+        ## Claude Sonnet 5.5 helped me build this little bit of logic (i was starting to feel the time pressure)
+        fractions = np.zeros(no_possibilities)
+        for i, f in enumerate(preferential_arrival_time_fraction):
+            fractions[min(i, no_possibilities-1)] += f
+
+        result = dict(zip(indexes, fractions))
+
+
+    study = group.split("-")[0]
+
+    if study in ["AE", "LST", "AS"]: # Assuming these people never take the tram because they either have a bike at Delft campus or they take the bus 
+        people_frac = 0.
+    elif study in ["BK"]: # TEST VALUE: Half of BK takes the tram
+        people_frac = 0.5
+    else:
+        people_frac = 0.05 # Regular guess, rest of uni only 5% takes tram
+    
+    return result, people_frac
 
 def read_student_timetable_populate_trams(tram_schedule: pd.DataFrame, odt: pd.DataFrame, groups: pd.DataFrame) -> pd.DataFrame:
     """Main logic. Iterates over rows in odt and per row adds no. of passengers (dependent on groups) to tram_schedule_busyness
@@ -1391,7 +1410,7 @@ def read_student_timetable_populate_trams(tram_schedule: pd.DataFrame, odt: pd.D
     tram_schedule_busyness = create_busyness_schedule(tram_schedule)
 
     # Iterate over each row in the timetable, adding values to the occupancy each time
-    print("Adding the students to the trams")
+    print("\n", "Adding the students to the trams:")
     for _, row in tqdm(odt.iterrows(), total = odt.shape[0]):
         # Find origin and destination and couple this to the tramstop
         try:
@@ -1418,19 +1437,19 @@ def read_student_timetable_populate_trams(tram_schedule: pd.DataFrame, odt: pd.D
                                     direction)
         # Choice behaviour: which tram do people take? This results in a dictionary 
         #   with all tram indices and the fraction of people from the current group taking it
-        tram_frac_dict = tram_choice(possible_trams)
+        tram_frac_dict, people_frac = tram_choice(possible_trams, group)
 
         # Now we have a dataframe with which trams are taken, and how much of the group takes a certain tram
         # We need to know how many people of the group take a tram in general (assumption currently) 
         #   and assign the legs with this amount of people
-        no_people = 1 #groups["Amount"].loc[group] ##Placeholder
+        no_people = groups["Amount"].loc[group] * people_frac
         busyness_data = []
         for tram in tram_frac_dict:
             row = [tram,0,0,0,0,0,0]
             if direction == "south":
-                row[stop_number_origin+1:stop_number_dest+1] = [no_people * tram_frac_dict[tram]] * (stop_number_dest-stop_number_origin)
+                row[stop_number_origin+1:stop_number_dest+1] = [math.ceil(no_people * tram_frac_dict[tram])] * (stop_number_dest-stop_number_origin)
             elif direction == "north":
-                row[stop_number_dest+1:stop_number_origin+1] = [no_people * tram_frac_dict[tram]] * (stop_number_origin-stop_number_dest)
+                row[stop_number_dest+1:stop_number_origin+1] = [math.ceil(no_people * tram_frac_dict[tram])] * (stop_number_origin-stop_number_dest)
             busyness_data.append(row)
         busyness_df = pd.DataFrame(busyness_data, columns=["Tram Index",
                                                            "Station-Zuidpoort Pax",
@@ -1465,6 +1484,21 @@ def create_busyness_schedule(schedule: pd.DataFrame) -> pd.DataFrame:
 if __name__ == "__main__":
     ## Test the code here! but remove before committing to main
     ...
+
+    # Test block choice modelling:
+    possible_trams_test = find_trams(pd.read_pickle("datasets/tram_q2_schedule_indexed.pkl").drop_duplicates(), 
+               "Mekelpark", datetime(2026,11,9,7,20), "Station", datetime(2026,11,9,23,59), "north")
+    fractions, fraction = tram_choice(possible_trams_test, "AE-MSc-ASM")
+    print(fractions, fraction)
+    ## Quick id of which studies are included
+    # sgd_test = pd.read_csv("output_data/student_groups.csv", index_col=0)
+    # study_list = []
+    # for i in sgd_test.index:
+    #     study_list.append(i.split("-")[0])
+    # print(set(study_list))
+
+    # TODO remove duplicates from tram schedule
+
     
 
 
