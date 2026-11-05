@@ -1066,7 +1066,8 @@ def generate_ODT_pairs(input_df:pd.DataFrame) -> pd.DataFrame:
     trips = []
 
     # 1. Doorloop elke dag in de hoofd-DataFrame
-    for _, row in input_df.iterrows():
+    print("Iterating over all the days in the quarter")
+    for _, row in tqdm(input_df.iterrows()):
         # Haal de agenda van de betreffende dag op
         agenda_df = row['schedule']  # De dagagenda
         
@@ -1363,7 +1364,7 @@ def tram_choice(possible_trams: pd.DataFrame) -> dict[str, float]:
     Returns:
         dict[str, float]:
     """
-    # ToDo: Add logic that determines which trams are taken. Right now it just takes the latest available (should also be the first available if it is departing)
+    #ToDo: Add logic that determines which trams are taken. Right now it just takes the latest available (should also be the first available if it is departing)
     if possible_trams.empty:
         return {"20261109S01": 0} ## ToDo: very butch solution to no trams possible. Fix in choice logic
     else:
@@ -1376,7 +1377,7 @@ def tram_choice(possible_trams: pd.DataFrame) -> dict[str, float]:
         }
     return result
 
-def read_timetable(tram_schedule: pd.DataFrame, odt: pd.DataFrame, groups: pd.DataFrame) -> pd.DataFrame:
+def read_student_timetable_populate_trams(tram_schedule: pd.DataFrame, odt: pd.DataFrame, groups: pd.DataFrame) -> pd.DataFrame:
     """Main logic. Iterates over rows in odt and per row adds no. of passengers (dependent on groups) to tram_schedule_busyness
 
     Args:
@@ -1390,6 +1391,7 @@ def read_timetable(tram_schedule: pd.DataFrame, odt: pd.DataFrame, groups: pd.Da
     tram_schedule_busyness = create_busyness_schedule(tram_schedule)
 
     # Iterate over each row in the timetable, adding values to the occupancy each time
+    print("Adding the students to the trams")
     for _, row in tqdm(odt.iterrows(), total = odt.shape[0]):
         # Find origin and destination and couple this to the tramstop
         try:
@@ -1462,41 +1464,7 @@ def create_busyness_schedule(schedule: pd.DataFrame) -> pd.DataFrame:
 
 if __name__ == "__main__":
     ## Test the code here! but remove before committing to main
-    # create_tt_from_daily("code/files/daily_dienstregeling.csv", datetime(2026,11,9), datetime(2027,1,29)).to_pickle("code/files/tram_q2_schedule.pkl")
-    debug = True
-    saving = False
-    
-    
-    ### Module 1 (Frank)
-    df_filtered = timetable([f"datasets/All_{i}_csv.csv" for i in range(1, 9)])
-    if saving: df_filtered.to_csv("output_data/MyTimetable_cleaned.csv")
-
-
-    ### Module 2 (Simonas)
-    # DataFrame of how certain exceptional event types should be adapted in the timetable (unit: minutes) 
-    time_exceptions_df = pd.read_csv("datasets/time_exceptions.csv", comment="#")
-
-    # Create timetables from Module 1 output
-    student_timetables_df = create_daily_timetables(df_filtered, time_exceptions_df)
-    if saving:
-        with pd.ExcelWriter("output_data/daily_timetables.xlsx") as writer:
-            print("\n", "Saving the daily timetables:")
-            for d in tqdm(student_timetables_df.index):
-                student_timetables_df.at[d, "schedule"].to_excel(writer, sheet_name=d.strftime("%Y-%m-%d"))
-
-    # Populate student groups
-    student_groups_names = student_timetables_df.iat[0,0].columns
-    student_groups_df = populate_student_groups("datasets/study_data.csv", student_groups_names)
-    if saving: student_groups_df.to_csv("output_data/student_groups.csv")
+    ...
     
 
-    #TODO for Twan, Gijs, and Dani: ensure your datasets are in the dataset folder and outputs are either in output_data or output_figures -Simonas
-    
-    ### Module 3 (Twan)
-    ODT_pairs = generate_ODT_pairs(student_timetables_df)
-    ODT_pairs.to_pickle("output_data/ODT_pairs.pkl")    # TODO Twan: consider a more readable format like CSV or XLSX -Simonas
-    #ODT_pairs = pd.read_pickle("output_data/ODT_pairs.pkl") 
 
-    # tbs = create_busyness_schedule(tq22)
-    tbs = read_timetable(pd.read_pickle("code/files/tram_q2_schedule_indexed.pkl"),ODT_pairs, group_df)
-    tbs.to_csv("code/files/tram_q2_occupancy_initial_results.pkl")
