@@ -1493,9 +1493,26 @@ def create_busyness_schedule(schedule: pd.DataFrame) -> pd.DataFrame:
     tram_schedule_busyness.insert(2,column="Station-Zuidpoort Pax", value=0)
     return tram_schedule_busyness
 
-def
+def create_additional_insights(busyness_schedule: pd.DataFrame, tram_capacity: int = 232):
+    days = pd.to_datetime(busyness_schedule["Station"]).dt.date.unique()
+    print(days)
+    # trams per day
+    
+
+    # average occupancy?
+
+
+    # aggregate by weekday?
+
+
+    # percentage trams over capacity
+
+
+    # busiest timeslots
+
+    return
 
 if __name__ == "__main__":
     # # ## Test the code here! but remove before committing to main
     ...
-
+    create_additional_insights(pd.read_csv("output_data/tram_q2_occupancy_initial_results.csv"))
