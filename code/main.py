@@ -32,6 +32,7 @@ from utils import create_daily_timetables # Creates the timetable per student se
 from utils import populate_student_groups # Defines the amount of people in a certain student set
 from utils import generate_ODT_pairs # Creates the linkages between origins and destinations per student set
 from utils import read_student_timetable_populate_trams # Iterates over the ODT pairs and populates the trams with students 
+from utils import create_additional_insights # Add some extra visualisation
 # ------------------------------------------------------------
 
 
@@ -84,10 +85,10 @@ if __name__ == "__main__":
     if saving: ODT_pairs.to_csv("output_data/ODT_pairs.csv")
 
     ### Module 4: Create Tram O-D-T Sets
-    #ToDo: This should be changed in the flowchart. We're currently only using the tram schedule and 
-    # then populating it according to which trams are available to people.
+    tram_schedule = pd.read_pickle("datasets/tram_q2_schedule_indexed.pkl").drop_duplicates()
 
     ### Module 5: Compute Load per Tram and Segment
-    tram_schedule = pd.read_pickle("datasets/tram_q2_schedule_indexed.pkl").drop_duplicates()
     tbs = read_student_timetable_populate_trams(tram_schedule, ODT_pairs, student_groups_df)
     if saving: tbs.to_csv("output_data/tram_q2_occupancy_initial_results.csv")
+
+    create_additional_insights(pd.read_csv("output_data/tram_q2_occupancy_initial_results.csv"))
