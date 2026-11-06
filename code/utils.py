@@ -16,6 +16,7 @@ from datetime import datetime, timedelta, time, date
 import re
 import numpy as np
 from tqdm import tqdm
+import matplotlib.pyplot as plt
 
 # Simplyfying the subject names to abbreviations, further used in the student set naming convention
 SUBJECT_ABBREVIATIONS = {
@@ -1521,8 +1522,16 @@ def create_additional_insights(busyness_schedule: pd.DataFrame, tram_capacity: i
                average_occupancy["Mekelpark-Berlageweg Pax"], 
                average_occupancy["Berlageweg-Schoemakerstraat Pax"]])
 
+    visualisation_df = pd.DataFrame(average_occupancy_per_frequency, columns=[
+        "Time", "Direction", "Station-Zuidpoort Pax","Zuidpoort-Julianalaan Pax","Julianalaan-Aula Pax",
+"Aula-Mekelpark Pax","Mekelpark-Berlageweg Pax","Berlageweg-Schoemakerstraat Pax"])
 
-
+    # fig, ax = plt.subplots()
+    ax = visualisation_df.plot(title="Average occupancy of Tram 19 at different times", kind= 'bar', x="Time", y="Station-Zuidpoort Pax")
+    ax.title
+    plt.show()
+    plt.savefig("output_figures/first_leg_average_daily_occupancy.png")
+    
     # percentage trams over capacity
     over_capacity = busyness_schedule[(busyness_schedule["Station-Zuidpoort Pax"] > tram_capacity) | \
                                       (busyness_schedule["Zuidpoort-Julianalaan Pax"] > tram_capacity) | 
