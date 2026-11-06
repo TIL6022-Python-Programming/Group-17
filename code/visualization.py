@@ -148,18 +148,21 @@ def update(frame):
 
     return (tram_segments.values(), busyness_texts.values(), datetime_text)
 
-Animation = FuncAnimation(
-    figure,
-    update,
-    frames=len(df_final_data),
-    interval=200,
-    blit=False
-)
 
-Animation.save(
-    Path(__file__).resolve().parent.parent / 'output_figures' / "tram_segments_animation.mp4",
-    writer=writer,
-    dpi=200
-) 
+def make_animation():
+    Animation = FuncAnimation(
+        figure,
+        update,
+        frames=len(df_final_data),
+        interval=200,
+        blit=False
+    )
+
+    Animation.save(
+        Path(__file__).resolve().parent.parent / 'output_figures' / "tram_segments_animation.mp4",
+        writer=writer,
+        dpi=200
+    ) 
+    return
 
 plt.close(figure)

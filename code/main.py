@@ -33,6 +33,7 @@ from utils import populate_student_groups # Defines the amount of people in a ce
 from utils import generate_ODT_pairs # Creates the linkages between origins and destinations per student set
 from utils import read_student_timetable_populate_trams # Iterates over the ODT pairs and populates the trams with students 
 from utils import create_additional_insights # Add some extra visualisation
+from visualization import make_animation # Creates the animation of the tram busyness
 # ------------------------------------------------------------
 
 
@@ -74,10 +75,6 @@ if __name__ == "__main__":
     student_groups_df = populate_student_groups("datasets/study_data.csv", student_groups_names)
     if saving: student_groups_df.to_csv("output_data/student_groups.csv")
 
-
-    #TODO for Twan and Dani: ensure your datasets are in the dataset folder and outputs are either in output_data or output_figures -Simonas
-
-
     ### Module 3: Create Student ODT sets
     ODT_pairs = generate_ODT_pairs(student_timetables_df)    
     ODT_pairs["Departuretime (Ot)"] = pd.to_datetime(ODT_pairs["Departuretime (Ot)"]) #This is fallback
@@ -92,3 +89,6 @@ if __name__ == "__main__":
     if saving: tbs.to_csv("output_data/tram_q2_occupancy_initial_results.csv")
 
     create_additional_insights(pd.read_csv("output_data/tram_q2_occupancy_initial_results.csv"))
+
+    ### Module 6: Visualize the results
+    make_animation()
