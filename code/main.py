@@ -82,8 +82,6 @@ if __name__ == "__main__":
     if saving: ODT_pairs.to_csv("output_data/ODT_pairs.csv")
 
     ### Module 4: Create Tram O-D-T Sets
-    #ToDo: This should be changed in the flowchart. We're currently only using the tram schedule and 
-    # then populating it according to which trams are available to people.
     tram_schedule = pd.read_pickle("datasets/tram_q2_schedule_indexed.pkl")
 
     ### Module 5: Compute Load per Tram and Segment

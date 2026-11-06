@@ -1462,6 +1462,8 @@ def create_busyness_schedule(schedule: pd.DataFrame) -> pd.DataFrame:
     tram_schedule_busyness.insert(2,column="Station-Zuidpoort Pax", value=0)
     return tram_schedule_busyness
 
+def
+
 if __name__ == "__main__":
     ## Test the code here! but remove before committing to main
     ...
