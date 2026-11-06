@@ -1505,11 +1505,20 @@ def create_additional_insights(busyness_schedule: pd.DataFrame, tram_capacity: i
         trams_per_day.append([day, no_trams])
     
     # average occupancy per tram
-    
+    occupancy_per_tram = []
+    for _, row in time_df.iterrows():
+        tram_time = row["Station"]
+        direction = row["Direction"]
+
+        average_occupancy = busyness_schedule[(pd.to_datetime(busyness_schedule["Station"]).dt.time == tram_time) \
+                                              & (busyness_schedule["Direction"] == direction)].mean(numeric_only = True)
+        occupancy_per_tram.append([tram_time, direction, average_occupancy])
+    # occupancy_per_tram_df = pd.concat(occupancy_per_tram)
 
     # average occupancy per segment
+    # occupancy_per_segment = occupancy_per_tram_df.mean(numeric_only = True)
 
-
+    print(occupancy_per_tram)
     # aggregate by weekday?
 
 
@@ -1520,8 +1529,7 @@ def create_additional_insights(busyness_schedule: pd.DataFrame, tram_capacity: i
                                       (busyness_schedule["Aula-Mekelpark Pax"] > tram_capacity) | 
                                       (busyness_schedule["Mekelpark-Berlageweg Pax"] > tram_capacity) | 
                                       (busyness_schedule["Berlageweg-Schoemakerstraat Pax"] > tram_capacity)]
-    
-    print(f"{(over_capacity.shape[0]/busyness_schedule.shape[0]):.1%}")
+    frac_over_capacity = over_capacity.shape[0]/busyness_schedule.shape[0]
     
     # busiest timeslots
 
