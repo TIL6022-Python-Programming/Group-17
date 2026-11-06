@@ -84,7 +84,7 @@ if __name__ == "__main__":
     if saving: ODT_pairs.to_csv("output_data/ODT_pairs.csv")
 
     ### Module 4: Create Tram O-D-T Sets
-    tram_schedule = pd.read_pickle("datasets/tram_q2_schedule_indexed.pkl")
+    tram_schedule = pd.read_pickle("datasets/tram_q2_schedule_indexed.pkl").drop_duplicates()
 
     ### Module 5: Compute Load per Tram and Segment
     tbs = read_student_timetable_populate_trams(tram_schedule, ODT_pairs, student_groups_df)
