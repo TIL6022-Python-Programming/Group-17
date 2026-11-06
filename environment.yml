@@ -14,3 +14,5 @@ dependencies:
   - nbconvert
   - tqdm
   - openpyxl
+  - math
+  - imageio_ffmpeg

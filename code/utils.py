@@ -16,6 +16,7 @@ from datetime import datetime, timedelta, time, date
 import re
 import numpy as np
 from tqdm import tqdm
+import matplotlib.pyplot as plt
 
 # Simplyfying the subject names to abbreviations, further used in the student set naming convention
 SUBJECT_ABBREVIATIONS = {
@@ -1493,7 +1494,75 @@ def create_busyness_schedule(schedule: pd.DataFrame) -> pd.DataFrame:
     tram_schedule_busyness.insert(2,column="Station-Zuidpoort Pax", value=0)
     return tram_schedule_busyness
 
+def create_additional_insights(busyness_schedule: pd.DataFrame, tram_capacity: int = 232):
+    days = pd.to_datetime(busyness_schedule["Station"]).dt.date.unique()
+    time_df = busyness_schedule[["Direction", "Station"]]
+    time_df["Station"] = pd.to_datetime(busyness_schedule["Station"]).dt.time
+    time_df = time_df.drop_duplicates()
+    # trams per day
+    trams_per_day = []
+    for day in days:
+        no_trams = busyness_schedule[pd.to_datetime(busyness_schedule["Station"]).dt.date == day].shape[0]   
+        trams_per_day.append([day, no_trams])
+    
+    # average occupancy per tram
+    average_occupancy_per_frequency = []
+    for _, row in time_df.iterrows():
+        tram_time = row["Station"]
+        direction = row["Direction"]
+
+        average_occupancy = busyness_schedule[(pd.to_datetime(busyness_schedule["Station"]).dt.time == tram_time) \
+                                              & (busyness_schedule["Direction"] == direction)].mean(numeric_only = True)
+        average_occupancy_per_frequency.append([tram_time, 
+               direction, 
+               average_occupancy["Station-Zuidpoort Pax"], 
+               average_occupancy["Zuidpoort-Julianalaan Pax"], 
+               average_occupancy["Julianalaan-Aula Pax"], 
+               average_occupancy["Aula-Mekelpark Pax"], 
+               average_occupancy["Mekelpark-Berlageweg Pax"], 
+               average_occupancy["Berlageweg-Schoemakerstraat Pax"]])
+
+    visualisation_df = pd.DataFrame(average_occupancy_per_frequency, columns=[
+        "Time", "Direction", "Station-Zuidpoort Pax","Zuidpoort-Julianalaan Pax","Julianalaan-Aula Pax",
+"Aula-Mekelpark Pax","Mekelpark-Berlageweg Pax","Berlageweg-Schoemakerstraat Pax"])
+
+    # fig, ax = plt.subplots()
+    vis_south = visualisation_df[visualisation_df["Direction"] == "south"].sort_values("Time")
+    ax = vis_south.plot(title="Average occupancy of Tram 19 at different times", kind= 'bar', x="Time", y="Station-Zuidpoort Pax", figsize=(14, 6)
+    )
+
+    n = len(vis_south)
+
+    # Horizontal capacity line: bars sit at x = 0..n-1, so span -0.5 to n-0.5
+    ax.hlines(tram_capacity, xmin=-0.5, xmax=n - 0.5, color="red", label="Capacity")
+
+    # Vertical lines: convert each time to a bar position
+    times = [time(8,45), time(10,30), time(10,45), time(12,30),
+            time(13,45), time(15,30), time(15,45), time(17,30)]
+
+    to_min = lambda t: t.hour * 60 + t.minute
+    bar_minutes = [to_min(t) for t in vis_south["Time"]]   # must be sorted ascending
+    positions = np.interp([to_min(t) for t in times], bar_minutes, range(n))
+    ax.vlines(positions, ymin=0, ymax=tram_capacity, colors="green", label="Lecture block times")
+    for start, end in zip(positions[0::2], positions[1::2]):
+        ax.axvspan(start, end, color="lightgreen", alpha=0.4, zorder=0)
+    ax.legend()
+    plt.tight_layout()
+    plt.savefig("output_figures/first_leg_southward_capacity_averaged.png")
+    
+    # percentage trams over capacity
+    over_capacity = busyness_schedule[(busyness_schedule["Station-Zuidpoort Pax"] > tram_capacity) | \
+                                      (busyness_schedule["Zuidpoort-Julianalaan Pax"] > tram_capacity) | 
+                                      (busyness_schedule["Julianalaan-Aula Pax"] > tram_capacity) | 
+                                      (busyness_schedule["Aula-Mekelpark Pax"] > tram_capacity) | 
+                                      (busyness_schedule["Mekelpark-Berlageweg Pax"] > tram_capacity) | 
+                                      (busyness_schedule["Berlageweg-Schoemakerstraat Pax"] > tram_capacity)]
+    frac_over_capacity = over_capacity.shape[0]/busyness_schedule.shape[0]
+    
+    # busiest timeslots
+
+    return
+
 if __name__ == "__main__":
     # # ## Test the code here! but remove before committing to main
     ...
-
