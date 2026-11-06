@@ -84,8 +84,8 @@ if __name__ == "__main__":
     ### Module 4: Create Tram O-D-T Sets
     #ToDo: This should be changed in the flowchart. We're currently only using the tram schedule and 
     # then populating it according to which trams are available to people.
+    tram_schedule = pd.read_pickle("datasets/tram_q2_schedule_indexed.pkl")
 
     ### Module 5: Compute Load per Tram and Segment
-    tram_schedule = pd.read_pickle("datasets/tram_q2_schedule_indexed.pkl")
     tbs = read_student_timetable_populate_trams(tram_schedule, ODT_pairs, student_groups_df)
     if saving: tbs.to_csv("output_data/tram_q2_occupancy_initial_results.csv")
