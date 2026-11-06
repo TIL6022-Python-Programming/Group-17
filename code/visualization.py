@@ -13,15 +13,33 @@ import imageio_ffmpeg
 from PIL import Image
 
 matplotlib.rcParams["animation.ffmpeg_path"] = imageio_ffmpeg.get_ffmpeg_exe()
-writer = FFMpegWriter(fps=2, bitrate=1800)
+writer = FFMpegWriter(fps=5, bitrate=1800)
 
-## Test files for Dani
-data_file = r'testdata.xlsx'
-df_final_data = pd.read_excel(data_file, skiprows=1)
+## Rewrite the dataframe
+data_file = Path(__file__).resolve().parent.parent / 'output_data' / 'tram_q2_occupancy_initial_results.csv'
+df_initial_data = pd.read_csv(data_file)
+
+df_initial_data["key"] = df_initial_data["ID"].str[:8] + df_initial_data["ID"].str[9:]
+new_columns = ["line1_rev pax", "line2_rev pax", "line3_rev pax", "line4_rev pax", "line5_rev pax", "line6_rev pax"]
+
+south = df_initial_data[df_initial_data["Direction"] == "south"].copy()
+north = df_initial_data[df_initial_data["Direction"] == "north"].copy()
+
+north_pax_only = north.set_index("key")[north.columns[north.columns.str.endswith("Pax")].tolist()]
+north_pax_only.columns = new_columns
+
+south = south.join(north_pax_only, on="key").reset_index()
+south[new_columns] = south[new_columns].fillna(0)
+
+df_final_data = south.copy()
+
 
 ## Generate plot and background image
 background_image = mpimg.imread(Path(__file__).with_name("Campus map v2.png"))
-figure, ax = plt.subplots()
+image_height, image_width = background_image.shape[:2]
+
+figure = plt.figure(figsize=(6, 6/ image_width * image_height))
+ax = figure.add_axes([0,0,1,1])
 ax.axis('off')
 
 ax.imshow(background_image, alpha=0.7)
@@ -31,36 +49,58 @@ def busyness(busyness_value):
     percentage = round(busyness_value / 240 * 100, 0)
 
     if percentage < 25:
-        return ("#00FF00", 4, percentage)  # Green
+        return ("#00FF00", 2, percentage)  # Green
     elif percentage < 50:
-        return ("#FFFF00", 5, percentage)  # Yellow
+        return ("#FFFF00", 2, percentage)  # Yellow
     elif percentage < 75:
-        return ("#FFA500", 6, percentage)  # Orange
+        return ("#FFA500", 2.5, percentage)  # Orange
     elif percentage < 100:
-        return ("#FF0000", 7, percentage)  # Red
+        return ("#FF0000", 3.5, percentage)  # Red
     else:
-        return ("#8B0000", 8, percentage)  # Dark Red
+        return ("#8B0000", 4, percentage)  # Dark Red
 
 ## Make the tram segments
 tram_segments = {
-    "line1": ax.plot([11, 11, 104, 96, 84, 43, 30], [697, 680, 673, 569, 536, 492, 455], color='white', linewidth=2, solid_capstyle='round')[0],
-    "line2": ax.plot([30, 25, 32, 145, 184], [455, 429, 418, 413, 392], color='white', linewidth=2, solid_capstyle='round')[0],
-    "line3": ax.plot([218, 290, 375], [378, 344, 344], color='white', linewidth=2, solid_capstyle='round')[0],
-    "line4": ax.plot([408, 580], [344, 344], color='white', linewidth=2, solid_capstyle='round')[0],
-    "line5": ax.plot([613, 764, 782], [344, 344, 340], color='white', linewidth=2, solid_capstyle='round')[0],
-    "line6": ax.plot([814, 841, 852, 852], [331, 323, 308, 253], color='white', linewidth=2, solid_capstyle='round')[0]
+    "line1": ax.plot([15, 15, 108, 100, 87, 47, 34], [697, 684, 677, 568, 534, 490, 454], color='white', linewidth=2, solid_capstyle='round')[0],
+    "line1_rev": ax.plot([7, 7, 100, 92, 81, 40, 26], [697, 676, 669, 570, 538, 494, 456], color='white', linewidth=2, solid_capstyle='round')[0],
+
+    "line2": ax.plot([34, 29, 34, 146, 186], [454, 430, 422, 417, 396], color='white', linewidth=2, solid_capstyle='round')[0],
+    "line2_rev": ax.plot([26, 21, 30, 144, 182], [456, 428, 414, 409, 388], color='white', linewidth=2, solid_capstyle='round')[0],
+
+    "line3": ax.plot([220, 291, 375], [382, 348, 348], color='white', linewidth=2, solid_capstyle='round')[0],
+    "line3_rev": ax.plot([216, 289, 375], [374, 340, 340], color='white', linewidth=2, solid_capstyle='round')[0],
+
+    "line4": ax.plot([408, 580], [348, 348], color='white', linewidth=2, solid_capstyle='round')[0],
+    "line4_rev": ax.plot([408, 580], [340, 340], color='white', linewidth=2, solid_capstyle='round')[0],
+
+    "line5": ax.plot([613, 764, 783], [348, 348, 344], color='white', linewidth=2, solid_capstyle='round')[0],
+    "line5_rev": ax.plot([613, 764, 781], [340, 340, 336], color='white', linewidth=2, solid_capstyle='round')[0],
+
+    "line6": ax.plot([815, 843, 856, 856], [335, 327, 309, 253], color='white', linewidth=2, solid_capstyle='round')[0],
+    "line6_rev": ax.plot([813, 839, 848, 848], [327, 320, 307, 253], color='white', linewidth=2, solid_capstyle='round')[0]
 }
 
 ## Define the columns for each tram segment
 segment_columns = {
-    "line1": df_final_data.columns[3],
-    "line2": df_final_data.columns[5],
-    "line3": df_final_data.columns[7],
-    "line4": df_final_data.columns[9],
-    "line5": df_final_data.columns[11],
-    "line6": df_final_data.columns[13],
+    "line1": df_final_data.columns[4],
+    "line1_rev": df_final_data.columns[17],
+
+    "line2": df_final_data.columns[6],
+    "line2_rev": df_final_data.columns[18],
+
+    "line3": df_final_data.columns[8],
+    "line3_rev": df_final_data.columns[19],
+
+    "line4": df_final_data.columns[10],
+    "line4_rev": df_final_data.columns[20],
+
+    "line5": df_final_data.columns[12],
+    "line5_rev": df_final_data.columns[21],
+
+    "line6": df_final_data.columns[14],
+    "line6_rev": df_final_data.columns[22]
 }
-time_column = df_final_data.columns[8]    ## To animate all segments for a given tram at once, we use the time of that tram's arrival at the middle station on the route.
+time_column = df_final_data.columns[9]    ## To animate all segments for a given tram at once, we use the time of that tram's arrival at the middle station on the route.
 
 
 ## Make dateTime text
@@ -68,17 +108,29 @@ datetime_text = ax.text(1060, 760, "", fontsize=10, color='black', ha='right', v
 
 ## Make busyness percentage text
 busyness_texts = {
-    "line1": ax.text(105, 630, "", fontsize=8, color='black', ha='center', va='center'),
-    "line2": ax.text(95, 410, "", fontsize=8, color='black', ha='center', va='center'),
-    "line3": ax.text(290, 345, "", fontsize=8, color='black', ha='center', va='center'),
-    "line4": ax.text(500, 340, "", fontsize=8, color='black', ha='center', va='center'),
-    "line5": ax.text(690, 340, "", fontsize=8, color='black', ha='center', va='center'),
-    "line6": ax.text(850, 310, "", fontsize=8, color='black', ha='center', va='center')
+    "line1": ax.text(145, 630, "", fontsize=6, color='black', ha='center', va='center'),
+    "line1_rev": ax.text(55, 630, "", fontsize=6, color='black', ha='center', va='center'),
+
+    "line2": ax.text(95, 435, "", fontsize=6, color='black', ha='center', va='center'),
+    "line2_rev": ax.text(95, 395, "", fontsize=6, color='black', ha='center', va='center'),
+
+    "line3": ax.text(310, 370, "", fontsize=6, color='black', ha='center', va='center'),
+    "line3_rev": ax.text(290, 325, "", fontsize=6, color='black', ha='center', va='center'),
+
+    "line4": ax.text(500, 365, "", fontsize=6, color='black', ha='center', va='center'),
+    "line4_rev": ax.text(500, 325, "", fontsize=6, color='black', ha='center', va='center'),
+
+    "line5": ax.text(690, 365, "", fontsize=6, color='black', ha='center', va='center'),
+    "line5_rev": ax.text(690, 325, "", fontsize=6, color='black', ha='center', va='center'),
+
+    "line6": ax.text(880, 325, "", fontsize=6, color='black', ha='center', va='center'),
+    "line6_rev": ax.text(810, 295, "", fontsize=6, color='black', ha='center', va='center')
 }
 
 ## Animate the image
 
 def update(frame):
+    print(frame)
     row = df_final_data.iloc[frame]
 
     ## Update the tram segments
@@ -100,12 +152,12 @@ Animation = FuncAnimation(
     figure,
     update,
     frames=len(df_final_data),
-    interval=1000,
+    interval=200,
     blit=False
 )
 
 Animation.save(
-    Path(__file__).with_name("tram_segments_animation.mp4"),
+    Path(__file__).resolve().parent.parent / 'output_figures' / "tram_segments_animation.mp4",
     writer=writer,
     dpi=200
 ) 
