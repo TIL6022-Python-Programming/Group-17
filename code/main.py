@@ -8,7 +8,7 @@ Dani van der Eijk
 Simonas Strasunkas
 Frank van der Greft
 
-Last edited: 2026-10-15
+Last edited: 2026-11-05
 
 How to author:
 - Add cell divisions in #--- wrapping
@@ -74,11 +74,13 @@ if __name__ == "__main__":
     if saving: student_groups_df.to_csv("output_data/student_groups.csv")
 
 
-    #TODO for Twan, Gijs, and Dani: ensure your datasets are in the dataset folder and outputs are either in output_data or output_figures -Simonas
+    #TODO for Twan and Dani: ensure your datasets are in the dataset folder and outputs are either in output_data or output_figures -Simonas
 
 
     ### Module 3: Create Student ODT sets
-    ODT_pairs = generate_ODT_pairs(student_timetables_df)
+    ODT_pairs = generate_ODT_pairs(student_timetables_df)    
+    ODT_pairs["Departuretime (Ot)"] = pd.to_datetime(ODT_pairs["Departuretime (Ot)"]) #This is fallback
+    ODT_pairs["Arrivaltime (Dt)"]   = pd.to_datetime(ODT_pairs["Arrivaltime (Dt)"]) #This is fallback
     if saving: ODT_pairs.to_csv("output_data/ODT_pairs.csv")
 
     ### Module 4: Create Tram O-D-T Sets
@@ -86,6 +88,6 @@ if __name__ == "__main__":
     # then populating it according to which trams are available to people.
 
     ### Module 5: Compute Load per Tram and Segment
-    tram_schedule = pd.read_pickle("datasets/tram_q2_schedule_indexed.pkl")
+    tram_schedule = pd.read_pickle("datasets/tram_q2_schedule_indexed.pkl").drop_duplicates()
     tbs = read_student_timetable_populate_trams(tram_schedule, ODT_pairs, student_groups_df)
     if saving: tbs.to_csv("output_data/tram_q2_occupancy_initial_results.csv")
