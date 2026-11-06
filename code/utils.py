@@ -1512,9 +1512,11 @@ def create_additional_insights(busyness_schedule: pd.DataFrame, tram_capacity: i
 
         average_occupancy = busyness_schedule[(pd.to_datetime(busyness_schedule["Station"]).dt.time == tram_time) \
                                               & (busyness_schedule["Direction"] == direction)].mean(numeric_only = True)
-        occupancy_per_tram.append([tram_time, direction, average_occupancy])
-    # occupancy_per_tram_df = pd.concat(occupancy_per_tram)
-
+        avg_occ_series = pd.Series([tram_time, direction, average_occupancy])
+        occupancy_per_tram.appen(avg_occ_series)
+        # occupancy_per_tram.append([tram_time, direction, average_occupancy])
+    occupancy_per_tram_df = pd.concat(occupancy_per_tram)
+    print(occupancy_per_tram_df.head())
     # average occupancy per segment
     # occupancy_per_segment = occupancy_per_tram_df.mean(numeric_only = True)
 
