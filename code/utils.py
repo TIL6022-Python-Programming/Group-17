@@ -1496,6 +1496,7 @@ def create_busyness_schedule(schedule: pd.DataFrame) -> pd.DataFrame:
 def create_additional_insights(busyness_schedule: pd.DataFrame, tram_capacity: int = 232):
     days = pd.to_datetime(busyness_schedule["Station"]).dt.date.unique()
     print(days)
+
     # trams per day
     
 
@@ -1506,8 +1507,14 @@ def create_additional_insights(busyness_schedule: pd.DataFrame, tram_capacity: i
 
 
     # percentage trams over capacity
-
-
+    over_capacity = busyness_schedule[(busyness_schedule["Station-Zuidpoort Pax"] > tram_capacity) | \
+                                      (busyness_schedule["Zuidpoort-Julianalaan Pax"] > tram_capacity) | 
+                                      (busyness_schedule["Julianalaan-Aula Pax"] > tram_capacity) | 
+                                      (busyness_schedule["Aula-Mekelpark Pax"] > tram_capacity) | 
+                                      (busyness_schedule["Mekelpark-Berlageweg Pax"] > tram_capacity) | 
+                                      (busyness_schedule["Berlageweg-Schoemakerstraat Pax"] > tram_capacity)]
+    
+    print(f"{(over_capacity.shape[0]/busyness_schedule.shape[0]):.0%}")
     # busiest timeslots
 
     return
