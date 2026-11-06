@@ -1566,4 +1566,3 @@ def create_additional_insights(busyness_schedule: pd.DataFrame, tram_capacity: i
 if __name__ == "__main__":
     # # ## Test the code here! but remove before committing to main
     ...
-    create_additional_insights(pd.read_csv("output_data/tram_q2_occupancy_initial_results.csv"))
