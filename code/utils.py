@@ -1543,9 +1543,9 @@ def create_additional_insights(busyness_schedule: pd.DataFrame, tram_capacity: i
     to_min = lambda t: t.hour * 60 + t.minute
     bar_minutes = [to_min(t) for t in vis_south["Time"]]   # must be sorted ascending
     positions = np.interp([to_min(t) for t in times], bar_minutes, range(n))
-
-    ax.vlines(positions, ymin=0, ymax=tram_capacity + 50, colors="green", label="Lecture block times")
-
+    ax.vlines(positions, ymin=0, ymax=tram_capacity, colors="green", label="Lecture block times")
+    for start, end in zip(positions[0::2], positions[1::2]):
+        ax.axvspan(start, end, color="lightgreen", alpha=0.4, zorder=0)
     ax.legend()
     plt.tight_layout()
     plt.savefig("output_figures/first_leg_southward_capacity_averaged.png")
