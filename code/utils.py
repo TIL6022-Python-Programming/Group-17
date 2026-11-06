@@ -1505,23 +1505,22 @@ def create_additional_insights(busyness_schedule: pd.DataFrame, tram_capacity: i
         trams_per_day.append([day, no_trams])
     
     # average occupancy per tram
-    occupancy_per_tram = []
+    average_occupancy_per_frequency = []
     for _, row in time_df.iterrows():
         tram_time = row["Station"]
         direction = row["Direction"]
 
         average_occupancy = busyness_schedule[(pd.to_datetime(busyness_schedule["Station"]).dt.time == tram_time) \
                                               & (busyness_schedule["Direction"] == direction)].mean(numeric_only = True)
-        avg_occ_series = pd.Series([tram_time, direction, average_occupancy])
-        occupancy_per_tram.appen(avg_occ_series)
-        # occupancy_per_tram.append([tram_time, direction, average_occupancy])
-    occupancy_per_tram_df = pd.concat(occupancy_per_tram)
-    print(occupancy_per_tram_df.head())
-    # average occupancy per segment
-    # occupancy_per_segment = occupancy_per_tram_df.mean(numeric_only = True)
+        average_occupancy_per_frequency.append([tram_time, 
+               direction, 
+               average_occupancy["Station-Zuidpoort Pax"], 
+               average_occupancy["Zuidpoort-Julianalaan Pax"], 
+               average_occupancy["Julianalaan-Aula Pax"], 
+               average_occupancy["Aula-Mekelpark Pax"], 
+               average_occupancy["Mekelpark-Berlageweg Pax"], 
+               average_occupancy["Berlageweg-Schoemakerstraat Pax"]])
 
-    print(occupancy_per_tram)
-    # aggregate by weekday?
 
 
     # percentage trams over capacity
