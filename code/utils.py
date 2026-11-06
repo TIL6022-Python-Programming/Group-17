@@ -1527,10 +1527,28 @@ def create_additional_insights(busyness_schedule: pd.DataFrame, tram_capacity: i
 "Aula-Mekelpark Pax","Mekelpark-Berlageweg Pax","Berlageweg-Schoemakerstraat Pax"])
 
     # fig, ax = plt.subplots()
-    ax = visualisation_df.plot(title="Average occupancy of Tram 19 at different times", kind= 'bar', x="Time", y="Station-Zuidpoort Pax")
-    ax.title
-    plt.show()
-    plt.savefig("output_figures/first_leg_average_daily_occupancy.png")
+    vis_south = visualisation_df[visualisation_df["Direction"] == "south"].sort_values("Time")
+    ax = vis_south.plot(title="Average occupancy of Tram 19 at different times", kind= 'bar', x="Time", y="Station-Zuidpoort Pax", figsize=(14, 6)
+    )
+
+    n = len(vis_south)
+
+    # Horizontal capacity line: bars sit at x = 0..n-1, so span -0.5 to n-0.5
+    ax.hlines(tram_capacity, xmin=-0.5, xmax=n - 0.5, color="red", label="Capacity")
+
+    # Vertical lines: convert each time to a bar position
+    times = [time(8,45), time(10,30), time(10,45), time(12,30),
+            time(13,45), time(15,30), time(15,45), time(17,30)]
+
+    to_min = lambda t: t.hour * 60 + t.minute
+    bar_minutes = [to_min(t) for t in vis_south["Time"]]   # must be sorted ascending
+    positions = np.interp([to_min(t) for t in times], bar_minutes, range(n))
+
+    ax.vlines(positions, ymin=0, ymax=tram_capacity + 50, colors="green", label="Lecture block times")
+
+    ax.legend()
+    plt.tight_layout()
+    plt.savefig("output_figures/first_leg_southward_capacity_averaged.png")
     
     # percentage trams over capacity
     over_capacity = busyness_schedule[(busyness_schedule["Station-Zuidpoort Pax"] > tram_capacity) | \
