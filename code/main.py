@@ -78,7 +78,9 @@ if __name__ == "__main__":
 
 
     ### Module 3: Create Student ODT sets
-    ODT_pairs = generate_ODT_pairs(student_timetables_df)
+    ODT_pairs = generate_ODT_pairs(student_timetables_df)    
+    ODT_pairs["Departuretime (Ot)"] = pd.to_datetime(ODT_pairs["Departuretime (Ot)"]) #This is fallback
+    ODT_pairs["Arrivaltime (Dt)"]   = pd.to_datetime(ODT_pairs["Arrivaltime (Dt)"]) #This is fallback
     if saving: ODT_pairs.to_csv("output_data/ODT_pairs.csv")
 
     ### Module 4: Create Tram O-D-T Sets
